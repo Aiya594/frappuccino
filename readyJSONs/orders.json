@@ -1,0 +1,14 @@
+[
+ {
+  "order_id": "order1",
+  "customer_name": "Alice Smith",
+  "items": [
+   {
+    "product_id": "latte",
+    "quantity": 2
+   }
+  ],
+  "status": "Open",
+  "created_at": "323232332"
+ }
+]

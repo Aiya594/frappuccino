@@ -1,0 +1,26 @@
+[
+ {
+  "ingredient_id": "espresso_shot",
+  "name": "Espresso Shot",
+  "quantity": 493,
+  "unit": "shots"
+ },
+ {
+  "ingredient_id": "espresso_sho",
+  "name": "Espresso Shot",
+  "quantity": 498,
+  "unit": "shots"
+ },
+ {
+  "ingredient_id": "esp\resso_shot",
+  "name": "Espresso Shot",
+  "quantity": 498,
+  "unit": "shots"
+ },
+ {
+  "ingredient_id": "milk",
+  "name": "Milk",
+  "quantity": 2000,
+  "unit": "ml"
+ }
+]
