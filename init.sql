@@ -1,5 +1,5 @@
 create type status_types as enum('open', 'closed'); 
-create type unit_measurements as enum('g', 'ml', ); 
+create type unit_measurements as enum('g', 'ml', 'shots'); 
 
 --inventory
 create table inventory (
