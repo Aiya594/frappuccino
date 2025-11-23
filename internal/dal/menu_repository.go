@@ -5,9 +5,28 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"sync"
 
 	"hot-coffee/models"
 )
+
+type MenuDalImpl struct {
+	jsonPath string
+	mu       sync.Mutex
+}
+
+func NewMenuDal(baseDir string) *MenuDalImpl {
+	return &MenuDalImpl{jsonPath: filepath.Join(baseDir, "menu_items.json")}
+}
+
+type MenuDal interface {
+	GetMenu() ([]models.MenuItem, error)
+	PostMenuItem(item models.MenuItem) error
+	DeleteMenuItem(id string) error
+	GetMenuItem(id string) (models.MenuItem, error)
+	UpdateMenuItem(newItem models.MenuItem) error
+}
 
 // Retrieve all menu items.
 func (m *MenuDalImpl) GetMenu() ([]models.MenuItem, error) {

@@ -3,11 +3,30 @@ package dal
 import (
 	"encoding/json"
 	"fmt"
-	"io/ioutil"
+	"io"
 	"os"
+	"path/filepath"
+	"sync"
 
 	"hot-coffee/models"
 )
+
+type InventoryDalImpl struct {
+	jsonPath string
+	mu       sync.Mutex
+}
+
+func NewInventoryDal(baseDir string) *InventoryDalImpl {
+	return &InventoryDalImpl{jsonPath: filepath.Join(baseDir, "inventory.json")}
+}
+
+type InventoryDal interface {
+	PostInventoryItem(models.InventoryItem) error
+	GetInventory() ([]models.InventoryItem, error)
+	GetInventoryItem(id string) (models.InventoryItem, error)
+	UpdateInventory(items []models.InventoryItem) error
+	DeleteInventoryItem(id string) error
+}
 
 func (d *InventoryDalImpl) GetInventory() ([]models.InventoryItem, error) {
 	d.mu.Lock()
@@ -23,7 +42,7 @@ func (d *InventoryDalImpl) GetInventoryUnLocked() ([]models.InventoryItem, error
 		return nil, fmt.Errorf("couldn't open inventory.json: %w", ErrInternalError)
 	}
 	// read json file
-	bytes, err := ioutil.ReadAll(jsonFile)
+	bytes, err := io.ReadAll(jsonFile)
 	defer jsonFile.Close()
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read inventory.json: %w", ErrInternalError)

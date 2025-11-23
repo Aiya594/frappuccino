@@ -3,11 +3,31 @@ package dal
 import (
 	"encoding/json"
 	"fmt"
-	"io/ioutil"
+	"io"
 	"os"
+	"path/filepath"
+	"sync"
 
 	"hot-coffee/models"
 )
+
+type OrderDalImpl struct {
+	jsonPath string
+	mu       sync.Mutex
+}
+
+func NewOrderDal(baseDir string) *OrderDalImpl {
+	return &OrderDalImpl{jsonPath: filepath.Join(baseDir, "orders.json")}
+}
+
+type OrderDal interface {
+	PostOrder(models.Order) error
+	GetOrders() ([]models.Order, error)
+	GetOrder(id string) (models.Order, error)
+	UpdateOrders([]models.Order) error
+	DeleteOrder(id string) error
+	CloseOrder(id string) error
+}
 
 func (d *OrderDalImpl) PostOrder(order models.Order) error {
 	d.mu.Lock()
@@ -50,7 +70,7 @@ func (d *OrderDalImpl) GetOrdersUnlocked() ([]models.Order, error) {
 	}
 
 	// read json file
-	bytes, err := ioutil.ReadAll(jsonFile)
+	bytes, err := io.ReadAll(jsonFile)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read orders.json: %w", ErrInternalError)
 	}
