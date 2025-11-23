@@ -4,12 +4,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"hot-coffee/models"
 	"io"
 	"os"
-	"path/filepath"
 	"sync"
-
-	"hot-coffee/models"
 )
 
 type MenuDalImpl struct {
@@ -18,8 +16,8 @@ type MenuDalImpl struct {
 	mu       sync.Mutex
 }
 
-func NewMenuDal(baseDir string) *MenuDalImpl {
-	return &MenuDalImpl{jsonPath: filepath.Join(baseDir, "menu_items.json")}
+func NewMenuDal(db *sql.DB) *MenuDalImpl {
+	return &MenuDalImpl{dbMn: db}
 }
 
 type MenuDal interface {

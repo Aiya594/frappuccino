@@ -4,12 +4,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"io"
-	"os"
-	"path/filepath"
-	"sync"
-
 	"hot-coffee/models"
+	"os"
+	"sync"
 )
 
 type InventoryDalImpl struct {
@@ -18,8 +15,8 @@ type InventoryDalImpl struct {
 	mu       sync.Mutex
 }
 
-func NewInventoryDal(baseDir string) *InventoryDalImpl {
-	return &InventoryDalImpl{jsonPath: filepath.Join(baseDir, "inventory.json")}
+func NewInventoryDal(db *sql.DB) *InventoryDalImpl {
+	return &InventoryDalImpl{dbInv: db}
 }
 
 type InventoryDal interface {
@@ -38,27 +35,27 @@ func (d *InventoryDalImpl) GetInventory() ([]models.InventoryItem, error) {
 }
 
 func (d *InventoryDalImpl) GetInventoryUnLocked() ([]models.InventoryItem, error) {
-	// check existence
-	jsonFile, err := os.OpenFile(d.jsonPath, os.O_RDWR|os.O_CREATE, 0o644)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't open inventory.json: %w", ErrInternalError)
-	}
-	// read json file
-	bytes, err := io.ReadAll(jsonFile)
-	defer jsonFile.Close()
-	if err != nil {
-		return nil, fmt.Errorf("couldn't read inventory.json: %w", ErrInternalError)
-	}
-
 	var items []models.InventoryItem
 
-	if len(bytes) == 0 {
-		return items, nil
+	query := `SELECT * FROM inventory`
+	rows, err := d.dbInv.Query(query)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return items, fmt.Errorf("no data in inventory:%w", err)
+		}
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		item := &models.InventoryItem{}
+		if err := rows.Scan(&item.IngredientID, &item.Name, &item.Quantity, &item.Unit); err != nil {
+			return nil, err
+		}
+		items = append(items, *item)
 	}
 
-	err = json.Unmarshal(bytes, &items)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't unmarshal inventory.json: %w", ErrInternalError)
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return items, nil

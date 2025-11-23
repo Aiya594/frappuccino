@@ -4,12 +4,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"hot-coffee/models"
 	"io"
 	"os"
-	"path/filepath"
 	"sync"
-
-	"hot-coffee/models"
 )
 
 type OrderDalImpl struct {
@@ -18,8 +16,8 @@ type OrderDalImpl struct {
 	mu       sync.Mutex
 }
 
-func NewOrderDal(baseDir string) *OrderDalImpl {
-	return &OrderDalImpl{jsonPath: filepath.Join(baseDir, "orders.json")}
+func NewOrderDal(db *sql.DB) *OrderDalImpl {
+	return &OrderDalImpl{dbOrd: db}
 }
 
 type OrderDal interface {

@@ -40,8 +40,8 @@ create table menu_item_ingredients(
 create table price_history(
     id varchar primary key , 
     item_id varchar not null ,
-    old_price numeric not null check(price>0),
-    new_price numeric not null(price>0),
+    old_price numeric not null check(old_price>0),
+    new_price numeric not null check(new_price>0),
     foreign key (item_id) references menu_items (item_id)
 );
 
@@ -79,7 +79,7 @@ create table order_status_history(
 --indexes for performance optimization
 
 --speeds up the searching of all transactions of concrete ingr
-create index idx_inventory_transaction_ingr on inventory_transaction(ingr_id)
+create index idx_inventory_transaction_ingr on inventory_transaction(ingr_id);
 
 --speeds up the searching of the history of concrete order
 create index idx_order_status_history_order on order_status_history(order_id);
