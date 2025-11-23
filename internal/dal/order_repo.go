@@ -1,6 +1,7 @@
 package dal
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 )
 
 type OrderDalImpl struct {
+	dbOrd    *sql.DB
 	jsonPath string
 	mu       sync.Mutex
 }
