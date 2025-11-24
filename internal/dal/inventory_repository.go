@@ -2,17 +2,14 @@ package dal
 
 import (
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"hot-coffee/models"
-	"os"
 	"sync"
 )
 
 type InventoryDalImpl struct {
-	dbInv    *sql.DB
-	jsonPath string
-	mu       sync.Mutex
+	dbInv *sql.DB
+	mu    sync.Mutex
 }
 
 func NewInventoryDal(db *sql.DB) *InventoryDalImpl {
@@ -41,15 +38,16 @@ func (d *InventoryDalImpl) GetInventoryUnLocked() ([]models.InventoryItem, error
 	rows, err := d.dbInv.Query(query)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return items, fmt.Errorf("no data in inventory:%w", err)
+			return nil, fmt.Errorf("no data:%w", err)
 		}
 		return nil, err
 	}
 	defer rows.Close()
+
 	for rows.Next() {
 		item := &models.InventoryItem{}
 		if err := rows.Scan(&item.IngredientID, &item.Name, &item.Quantity, &item.Unit); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("error retrieving data:%w ", err)
 		}
 		items = append(items, *item)
 	}
@@ -64,38 +62,47 @@ func (d *InventoryDalImpl) GetInventoryUnLocked() ([]models.InventoryItem, error
 func (d *InventoryDalImpl) PostInventoryItem(newItem models.InventoryItem) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	items, err := d.GetInventoryUnLocked()
-	if err != nil {
-		return err
-	}
-	items = append(items, newItem)
-	data, err := json.MarshalIndent(items, "", " ")
-	if err != nil {
-		return fmt.Errorf("couldn't marshal new item: %w", ErrInternalError)
-	}
-	if err = os.WriteFile(d.jsonPath, data, 0o644); err != nil {
-		return fmt.Errorf("coundn't write new inventory item: %w", ErrInternalError)
-	}
+	// items, err := d.GetInventoryUnLocked()
+	// if err != nil {
+	// 	return err
+	// }
+	// items = append(items, newItem)
+	// data, err := json.MarshalIndent(items, "", " ")
+	// if err != nil {
+	// 	return fmt.Errorf("couldn't marshal new item: %w", ErrInternalError)
+	// }
+	// if err = os.WriteFile(d.jsonPath, data, 0o644); err != nil {
+	// 	return fmt.Errorf("coundn't write new inventory item: %w", ErrInternalError)
+	// }
 	return nil
 }
 
 func (d *InventoryDalImpl) GetInventoryItem(id string) (models.InventoryItem, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	var res models.InventoryItem
+	var item models.InventoryItem
 
-	items, err := d.GetInventoryUnLocked()
+	query := `SELECT ingr_id, name,quantity,unit FROM inventory WHERE ingr_id=$1`
+
+	row, err := d.dbInv.Query(query)
 	if err != nil {
-		return res, err
-	}
-
-	for _, item := range items {
-		if item.IngredientID == id {
-			return item, nil
+		if err == sql.ErrNoRows {
+			return item, fmt.Errorf("no data:%w", err)
 		}
+		return item, err
+	}
+	defer row.Close()
+
+	if row.Next() { //return bool
+		err = row.Scan(&item.IngredientID, &item.Name, &item.Quantity, &item.Unit)
+		if err != nil {
+			return item, err
+		}
+	} else {
+		return item, fmt.Errorf("inventory item wasn't found in inventory.json: %w", ErrIngredientNotFound)
 	}
 
-	return res, fmt.Errorf("inventory item wasn't found in inventory.json: %w", ErrIngredientNotFound)
+	return item, nil
 }
 
 // gets ready items and just writes them ot JSON file
@@ -103,15 +110,15 @@ func (d *InventoryDalImpl) UpdateInventory(items []models.InventoryItem) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	// make json format
-	data, err := json.MarshalIndent(items, "", " ")
-	if err != nil {
-		return fmt.Errorf("couldn't marshal items: %w", ErrInternalError)
-	}
+	// data, err := json.MarshalIndent(items, "", " ")
+	// if err != nil {
+	// 	return fmt.Errorf("couldn't marshal items: %w", ErrInternalError)
+	// }
 
-	// write
-	if err = os.WriteFile(d.jsonPath, data, 0o644); err != nil {
-		return fmt.Errorf("couldn't write to inventory.json: %w", ErrInternalError)
-	}
+	// // write
+	// if err = os.WriteFile(d.jsonPath, data, 0o644); err != nil {
+	// 	return fmt.Errorf("couldn't write to inventory.json: %w", ErrInternalError)
+	// }
 
 	return nil
 }
@@ -120,37 +127,32 @@ func (d *InventoryDalImpl) DeleteInventoryItem(id string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	items, err := d.GetInventoryUnLocked()
+	query := `DELETE FROM inventory WHERE ingr_id=$1`
+
+	tx, err := d.dbInv.Begin()
 	if err != nil {
 		return err
 	}
 
-	found := false
-
-	var newItems []models.InventoryItem
-
-	for _, item := range items {
-		if item.IngredientID != id {
-			newItems = append(newItems, item)
-		} else {
-			found = true
-		}
-	}
-
-	if !found {
-		return fmt.Errorf("inventory item wasn't found in inventory.json: %w", ErrIngredientNotFound)
-	}
-
-	// make json format
-	data, err := json.MarshalIndent(newItems, "", " ")
+	//first check if this ingredient is used in any menu items
+	var count int
+	err = tx.QueryRow("SELECT COUNT(*) FROM menu_item_ingredients WHERE inventory_id = $1", id).Scan(&count)
 	if err != nil {
-		return fmt.Errorf("couldn't marshal items: %w", ErrInternalError)
+		tx.Rollback()
+		return err
 	}
 
-	// write
-	if err = os.WriteFile(d.jsonPath, data, 0o644); err != nil {
-		return fmt.Errorf("couldn't write to inventory.json: %w", ErrInternalError)
+	if count > 0 {
+		tx.Rollback()
+		return fmt.Errorf("couldn't delete:%w", ErrItemInUse)
 	}
 
-	return nil
+	//delete the item
+	_, err = tx.Exec(query, id)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+
+	return tx.Commit()
 }

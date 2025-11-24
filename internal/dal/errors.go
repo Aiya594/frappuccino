@@ -10,4 +10,5 @@ var (
 	ErrInvalidRequest     = errors.New("invalid request")
 	ErrMenuItemNotFound   = errors.New("menu item not found")
 	ErrOrderNotFound      = errors.New("no such order")
+	ErrItemInUse          = errors.New("item in use in other table")
 )

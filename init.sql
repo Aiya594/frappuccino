@@ -11,11 +11,11 @@ create table inventory (
 
 create table inventory_transaction(
     id varchar primary key,
-    ingr_id varchar not null, 
+    ingr_id varchar not null  , 
     quantity_changed numeric ,
     updated_at timestamp not null default current_timestamp,
 
-    foreign key (ingr_id) references inventory (ingr_id)
+    foreign key (ingr_id) references inventory (ingr_id) on delete cascade
 );
 
 --menu 
@@ -33,8 +33,8 @@ create table menu_item_ingredients(
     item_id varchar not null,
     quantity numeric not null check(quantity>0),
 
-    foreign key (ingr_id) references inventory (ingr_id),
-    foreign key (item_id) references menu_items (item_id)
+    foreign key (ingr_id) references inventory (ingr_id) on delete cascade,
+    foreign key (item_id) references menu_items (item_id) on delete cascade
 );
 
 create table price_history(
@@ -42,7 +42,7 @@ create table price_history(
     item_id varchar not null ,
     old_price numeric not null check(old_price>0),
     new_price numeric not null check(new_price>0),
-    foreign key (item_id) references menu_items (item_id)
+    foreign key (item_id) references menu_items (item_id) on delete cascade
 );
 
 --orders 
@@ -63,8 +63,8 @@ create table order_items(
     price numeric not null check(price>0), --quantity*menu_items(price)
     customization jsonb ,
     
-    foreign key (order_id) references orders (order_id),
-    foreign key (item_id) references menu_items (item_id)
+    foreign key (order_id) references orders (order_id) on delete cascade,
+    foreign key (item_id) references menu_items (item_id) on delete set null
 );
 
 create table order_status_history(
@@ -72,7 +72,7 @@ create table order_status_history(
     order_id varchar not null,
     status status_types,
     updated_at timestamp not null default current_timestamp,
-    foreign key (order_id) references orders (order_id)
+    foreign key (order_id) references orders (order_id) on delete cascade
 );
 
 
