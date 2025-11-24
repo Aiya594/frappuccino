@@ -165,13 +165,13 @@ func (m *MenuDalImpl) UpdateMenuItem(newItem models.MenuItem) error {
 	}
 
 	//deleting ingridients
-	_, err = tx.Exec(`DELETE FROM menu_item_ingridients WHERE item_id=$1`, newItem.ID)
+	_, err = tx.Exec(`DELETE FROM menu_item_ingredients WHERE item_id=$1`, newItem.ID)
 	if err != nil {
 		return err
 	}
 
 	//then inserting updated
-	qr := `INSERT INTO menu_item_ingridients(item_id, ingr_id, quantity) VALUES ($1, $2, $3)`
+	qr := `INSERT INTO menu_item_ingredients(item_id, ingr_id, quantity) VALUES ($1, $2, $3)`
 	for _, ingr := range newItem.Ingredients {
 		_, err = tx.Exec(qr, newItem.ID, ingr.IngredientID, ingr.Quantity)
 		if err != nil {

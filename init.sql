@@ -137,25 +137,25 @@ insert into menu_items(item_id, name, price, description) values
 
 
 -- MENU INGREDIENT MAPPING
-insert into menu_item_ingredients(mii_id, ingr_id, item_id, quantity) values
-('mi01','ing01','m01',18),
-('mi02','ing01','m02',18),
-('mi03','ing02','m02',250),
-('mi04','ing01','m03',18),
-('mi05','ing02','m03',200),
-('mi06','ing04','m04',50),
-('mi07','ing01','m04',18),
-('mi08','ing14','m05',300),
-('mi09','ing01','m05',18),
-('mi10','ing13','m06',10),
-('mi11','ing02','m06',250),
-('mi12','ing08','m07',8),
-('mi13','ing09','m07',15),
-('mi14','ing06','m08',30),
-('mi15','ing01','m08',18),
-('mi16','ing10','m09',40),
-('mi17','ing02','m09',200),
-('mi18','ing15','m10',300);
+insert into menu_item_ingredients(ingr_id, item_id, quantity) values
+('ing01','m01',18),
+('ing01','m02',18),
+('ing02','m02',250),
+('ing01','m03',18),
+('ing02','m03',200),
+('ing04','m04',50),
+('ing01','m04',18),
+('ing14','m05',300),
+('ing01','m05',18),
+('ing13','m06',10),
+('ing02','m06',250),
+('ing08','m07',8),
+('ing09','m07',15),
+('ing06','m08',30),
+('ing01','m08',18),
+('ing10','m09',40),
+('ing02','m09',200),
+('ing15','m10',300);
 
 -- PRICE HISTORY (several months)
 insert into price_history(id, item_id, old_price, new_price) values

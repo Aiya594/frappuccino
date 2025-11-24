@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"time"
 
 	_ "github.com/lib/pq"
 )
@@ -22,17 +23,19 @@ func main() {
 
 	conn := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable",
 		dbConfig.DBhost, dbConfig.DBport, dbConfig.DBuser, dbConfig.DBpassword, dbConfig.DBname)
-
-	fmt.Println(dbConfig.DBhost, dbConfig.DBport)
 	db, err := sql.Open("postgres", conn)
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer db.Close()
 
-	err = db.Ping()
-	if err != nil {
-		log.Fatal(err)
+	for {
+		err := db.Ping()
+		if err == nil {
+			break
+		}
+		log.Println("Waiting for DB to be ready...")
+		time.Sleep(1 * time.Second)
 	}
 
 	port := cli.InitFlags()
