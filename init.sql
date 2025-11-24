@@ -28,7 +28,7 @@ create table menu_items(
 );
 
 create table menu_item_ingredients(
-    mii_id varchar primary key , --or primary key(ingr_id, item_id)
+    primary key(ingr_id, item_id), --or mii_id varchar primary key ,
     ingr_id varchar not null ,
     item_id varchar not null,
     quantity numeric not null check(quantity>0),

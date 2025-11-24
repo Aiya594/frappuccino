@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"hot-coffee/models"
 	"sync"
+	"time"
 )
 
 type MenuDalImpl struct {
@@ -82,22 +83,24 @@ func (m *MenuDalImpl) GetMenuUnLocked() ([]models.MenuItem, error) {
 func (m *MenuDalImpl) PostMenuItem(item models.MenuItem) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	// items, err := m.GetMenuUnLocked()
-	// if err != nil {
-	// 	return err
-	// }
 
-	// items = append(items, item)
+	query := `INSERT INTO menu_items (item_id, name, price, description, created_at)
+	VALUES($1,$2,$3,$4,$5) `
+	tm := time.Now()
 
-	// bytes, err := json.MarshalIndent(items, "", " ")
-	// if err != nil {
-	// 	return fmt.Errorf("coundn't marshal new menu item: %w", ErrInternalError)
-	// }
+	_, err := m.dbMn.Exec(query, item.ID, item.Name, item.Price, item.Description, tm)
+	if err != nil {
+		return fmt.Errorf("couldn't insert:%w", err)
+	}
 
-	// err = os.WriteFile(m.jsonPath, bytes, 0o644)
-	// if err != nil {
-	// 	return fmt.Errorf("coundn't write new menu item: %w", ErrInternalError)
-	// }
+	qr := `INSERT INTO menu_item_ingredients (ingr_id, item_id, quantity)
+	VALUES($1,$2,$3)`
+	for _, ingr := range item.Ingredients {
+		_, err = m.dbMn.Exec(qr, ingr.IngredientID, item.ID, ingr.Quantity)
+		if err != nil {
+			return fmt.Errorf("couldn't insert:%w", err)
+		}
+	}
 
 	return nil
 }
@@ -143,70 +146,50 @@ func (m *MenuDalImpl) GetMenuItem(id string) (models.MenuItem, error) {
 	return item, nil
 }
 
+func (m *MenuDalImpl) UpdateMenuItem(newItem models.MenuItem) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	tx, err := m.dbMn.Begin()
+	defer tx.Rollback()
+	if err != nil {
+		return fmt.Errorf("could'nt update menu item:%w", err)
+	}
+
+	query := `UPDATE menu_items SET name=$1, price=$2, description=$3 WHERE item_id=$4`
+
+	//first updatign existing
+	_, err = tx.Exec(query, newItem.Name, newItem.Price, newItem.Description, newItem.ID)
+	if err != nil {
+		return err
+	}
+
+	//deleting ingridients
+	_, err = tx.Exec(`DELETE FROM menu_item_ingridients WHERE item_id=$1`, newItem.ID)
+	if err != nil {
+		return err
+	}
+
+	//then inserting updated
+	qr := `INSERT INTO menu_item_ingridients(item_id, ingr_id, quantity) VALUES ($1, $2, $3)`
+	for _, ingr := range newItem.Ingredients {
+		_, err = tx.Exec(qr, newItem.ID, ingr.IngredientID, ingr.Quantity)
+		if err != nil {
+			return err
+		}
+	}
+
+	return tx.Commit()
+}
+
 // Delete a menu item.
 func (m *MenuDalImpl) DeleteMenuItem(id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	// 	items, err := m.GetMenuUnLocked()
-	// 	if err != nil {
-	// 		return err
-	// 	}
 
-	// 	found := false
-	// 	updated := []models.MenuItem{}
-	// 	for _, item := range items {
-	// 		if item.ID != id {
-	// 			updated = append(updated, item)
-	// 		} else {
-	// 			found = true
-	// 		}
-	// 	}
+	query := `DELETE FROM menu_items WHERE item_id=$1`
 
-	// 	if !found {
-	// 		return fmt.Errorf("menu item wasn't found in menu.json: %w", ErrMenuItemNotFound)
-	// 	}
+	_, err := m.dbMn.Exec(query, id)
 
-	// 	bytes, err := json.MarshalIndent(updated, "", " ")
-	// 	if err != nil {
-	// 		return fmt.Errorf("coundn't marshal menu items: %w", ErrInternalError)
-	// 	}
-
-	// 	err = os.WriteFile(m.jsonPath, bytes, 0o644)
-	// 	if err != nil {
-	// 		return fmt.Errorf("coundn't delete menu item: %w", ErrInternalError)
-	// 	}
-
-	// 	return nil
-	// }
-
-	// func (m *MenuDalImpl) UpdateMenuItem(newItem models.MenuItem) error {
-	// 	m.mu.Lock()
-	// 	defer m.mu.Unlock()
-	// 	items, err := m.GetMenuUnLocked()
-	// 	if err != nil {
-	// 		return err
-	// 	}
-
-	// 	found := false
-	// 	for i, item := range items {
-	// 		if item.ID == newItem.ID {
-	// 			found = true
-	// 			items[i] = newItem
-	// 		}
-	// 	}
-	// 	if !found {
-	// 		return fmt.Errorf("menu item wasn't found in menu.json: %w", ErrMenuItemNotFound)
-	// 	}
-
-	// 	bytes, err := json.MarshalIndent(items, "", " ")
-	// 	if err != nil {
-	// 		return fmt.Errorf("coundn't marshal updated menu item: %w", ErrInternalError)
-	// 	}
-
-	// 	err = os.WriteFile(m.jsonPath, bytes, 0o644)
-	// 	if err != nil {
-	// 		return fmt.Errorf("coundn't write updated menu item to menu.json: %w", ErrInternalError)
-	// 	}
-
-	return nil
+	return err
 }
