@@ -60,48 +60,91 @@ func (d *OrderDalImpl) GetOrders() ([]models.Order, error) {
 
 func (d *OrderDalImpl) GetOrdersUnlocked() ([]models.Order, error) {
 	var orders []models.Order
-	// check existence
-	// jsonFile, err := os.OpenFile(d.jsonPath, os.O_RDWR|os.O_CREATE, 0o644)
-	// if err != nil {
-	// 	return nil, fmt.Errorf("couldn't open orders.json: %w", ErrInternalError)
+	// type Order struct {
+	// 	ID           string      `json:"order_id"`
+	// 	CustomerName string      `json:"customer_name"`
+	// 	Items        []OrderItem `json:"items"`
+	// 	Status       string      `json:"status"`
+	// 	CreatedAt    string      `json:"created_at"`
+	// }
+	// type OrderItem struct {
+	// 	ProductID string `json:"product_id"`
+	// 	Quantity  int    `json:"quantity"`
+	//	Price     float64 `json:"price"` //????
 	// }
 
-	// // read json file
-	// bytes, err := io.ReadAll(jsonFile)
-	// if err != nil {
-	// 	return nil, fmt.Errorf("couldn't read orders.json: %w", ErrInternalError)
-	// }
-	// defer jsonFile.Close()
-	// if len(bytes) == 0 {
-	// 	return nil, nil
-	// }
-	//
+	tx, err := d.db.Begin()
+	if err != nil {
+		return orders, fmt.Errorf("couldn't get orders:%w", err)
+	}
+	defer tx.Rollback()
 
-	// err = json.Unmarshal(bytes, &orders)
-	// if err != nil {
-	// 	return nil, fmt.Errorf("couldn't unmarshal orders.json: %w", ErrInternalError)
-	// }
+	rows, err := tx.Query(`SELECT order_id, customer_name, status, recieved_at FROM orders`)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, fmt.Errorf("no data:%w", err)
+		}
+		return nil, fmt.Errorf("error retrieving data:%w ", err)
+	}
 
-	return orders, nil
+	for rows.Next() {
+		order := &models.Order{}
+
+		if err := rows.Scan(&order.ID, &order.CustomerName, &order.Status, &order.CreatedAt); err != nil {
+			return nil, fmt.Errorf("couldn't scan order:%w", err)
+		}
+
+		rw, err := tx.Query(`SELECT item_id, quantity,price FROM order_items WHERE order_id=$1`, order.ID)
+		if err != nil {
+			if err == sql.ErrNoRows {
+				return nil, fmt.Errorf("no data:%w", err)
+			}
+			return nil, fmt.Errorf("error retrieving data:%w ", err)
+		}
+		for rw.Next() {
+			item := &models.OrderItem{}
+			if err = rw.Scan(&item.ProductID, &item.Quantity, &item.Price); err != nil {
+				return nil, fmt.Errorf("couldn't scan order with id=%s:%w", order.ID, err)
+			}
+			order.Items = append(order.Items, *item)
+		}
+		orders = append(orders, *order)
+	}
+
+	return orders, tx.Commit()
 }
 
 func (d *OrderDalImpl) GetOrder(id string) (models.Order, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	var res models.Order
+	order := &models.Order{}
 
-	// orders, err := d.GetOrdersUnlocked()
-	// if err != nil {
-	// 	return res, err
-	// }
+	tx, err := d.db.Begin()
+	if err != nil {
+		return *order, fmt.Errorf("couldn't get order:%w", err)
+	}
+	defer tx.Rollback()
 
-	// for _, order := range orders {
-	// 	if order.ID == id {
-	// 		return order, nil
-	// 	}
-	// }
+	rw := tx.QueryRow(`SELECT order_id, customer_name, status, recieved_at FROM orders WHERE order_id=$1`, id)
+	if err := rw.Scan(&order.ID, &order.CustomerName, &order.Status, &order.CreatedAt); err != nil {
+		return *order, fmt.Errorf("couldn't scan order:%w", err)
+	}
+	rows, err := tx.Query(`SELECT item_id, quantity,price FROM order_items WHERE order_id=$1`, order.ID)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return *order, fmt.Errorf("no data:%w", err)
+		}
+		return *order, fmt.Errorf("error retrieving data:%w ", err)
+	}
+	for rows.Next() {
+		item := &models.OrderItem{}
+		if err = rw.Scan(&item.ProductID, &item.Quantity, &item.Price); err != nil {
+			return *order, fmt.Errorf("couldn't scan order with id=%s:%w", order.ID, err)
+		}
+		order.Items = append(order.Items, *item)
+	}
 
-	return res, fmt.Errorf("order wasn't found in orders.json: %w", ErrOrderNotFound)
+	return *order, tx.Commit()
 }
 
 func (d *OrderDalImpl) UpdateOrders(orders []models.Order) error {

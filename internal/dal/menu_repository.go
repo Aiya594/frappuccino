@@ -49,7 +49,7 @@ func (m *MenuDalImpl) GetMenuUnLocked() ([]models.MenuItem, error) {
 	for rows.Next() {
 		item := &models.MenuItem{}
 		if err := rows.Scan(&item.ID, &item.Name, &item.Description, &item.Price); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("couldn't scan item:%w", err)
 		}
 
 		qr := `SELECT ingr_id, quantity from menu_item_ingredients WHERE item_id=$1`
@@ -165,7 +165,7 @@ func (m *MenuDalImpl) UpdateMenuItem(newItem models.MenuItem) error {
 
 	query := `UPDATE menu_items SET name=$1, price=$2, description=$3 WHERE item_id=$4`
 
-	//first updatign existing
+	// first updatign existing
 	_, err = tx.Exec(query, newItem.Name, newItem.Price, newItem.Description, newItem.ID)
 	if err != nil {
 		return err
@@ -190,13 +190,13 @@ func (m *MenuDalImpl) UpdateMenuItem(newItem models.MenuItem) error {
 		}
 	}
 
-	//deleting ingridients
+	// deleting ingridients
 	_, err = tx.Exec(`DELETE FROM menu_item_ingredients WHERE item_id=$1`, newItem.ID)
 	if err != nil {
 		return err
 	}
 
-	//then inserting updated
+	// then inserting updated
 	qr := `INSERT INTO menu_item_ingredients(item_id, ingr_id, quantity) VALUES ($1, $2, $3)`
 	for _, ingr := range newItem.Ingredients {
 		_, err = tx.Exec(qr, newItem.ID, ingr.IngredientID, ingr.Quantity)
