@@ -77,7 +77,7 @@ func (d *OrderDalImpl) GetOrders() ([]models.Order, error) {
 func (d *OrderDalImpl) GetOrdersUnlocked() ([]models.Order, error) {
 	var orders []models.Order
 
-	rows, err := d.db.Query(`SELECT order_id, customer_name, status, received_at FROM orders`)
+	rows, err := d.db.Query(`SELECT order_id, customer_name, status, created_at FROM orders`)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("no data:%w", err)
@@ -117,7 +117,7 @@ func (d *OrderDalImpl) GetOrder(id string) (models.Order, error) {
 	defer d.mu.Unlock()
 	order := &models.Order{}
 
-	rw := d.db.QueryRow(`SELECT order_id, customer_name, status, received_at FROM orders WHERE order_id=$1`, id)
+	rw := d.db.QueryRow(`SELECT order_id, customer_name, status, created_at FROM orders WHERE order_id=$1`, id)
 	if err := rw.Scan(&order.ID, &order.CustomerName, &order.Status, &order.CreatedAt); err != nil {
 		return *order, fmt.Errorf("couldn't scan order:%w", err)
 	}
