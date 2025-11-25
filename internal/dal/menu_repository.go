@@ -9,12 +9,12 @@ import (
 )
 
 type MenuDalImpl struct {
-	dbMn *sql.DB
-	mu   sync.Mutex
+	db *sql.DB
+	mu sync.Mutex
 }
 
 func NewMenuDal(db *sql.DB) *MenuDalImpl {
-	return &MenuDalImpl{dbMn: db}
+	return &MenuDalImpl{db: db}
 }
 
 type MenuDal interface {
@@ -37,7 +37,7 @@ func (m *MenuDalImpl) GetMenuUnLocked() ([]models.MenuItem, error) {
 
 	query := `SELECT mi.item_id, mi.name, mi.description, mi.price FROM menu_items mi`
 
-	rows, err := m.dbMn.Query(query)
+	rows, err := m.db.Query(query)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("no data:%w", err)
@@ -53,7 +53,7 @@ func (m *MenuDalImpl) GetMenuUnLocked() ([]models.MenuItem, error) {
 		}
 
 		qr := `SELECT ingr_id, quantity from menu_item_ingredients WHERE item_id=$1`
-		rw, err := m.dbMn.Query(qr, item.ID)
+		rw, err := m.db.Query(qr, item.ID)
 		if err != nil {
 			if err == sql.ErrNoRows {
 				return nil, fmt.Errorf("no data:%w", err)
@@ -84,11 +84,17 @@ func (m *MenuDalImpl) PostMenuItem(item models.MenuItem) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	tx, err := m.db.Begin()
+	if err != nil {
+		return fmt.Errorf("couldn't post item:%w", err)
+	}
+	defer tx.Rollback()
+
 	query := `INSERT INTO menu_items (item_id, name, price, description, created_at)
 	VALUES($1,$2,$3,$4,$5) `
 	tm := time.Now()
 
-	_, err := m.dbMn.Exec(query, item.ID, item.Name, item.Price, item.Description, tm)
+	_, err = tx.Exec(query, item.ID, item.Name, item.Price, item.Description, tm)
 	if err != nil {
 		return fmt.Errorf("couldn't insert:%w", err)
 	}
@@ -96,13 +102,13 @@ func (m *MenuDalImpl) PostMenuItem(item models.MenuItem) error {
 	qr := `INSERT INTO menu_item_ingredients (ingr_id, item_id, quantity)
 	VALUES($1,$2,$3)`
 	for _, ingr := range item.Ingredients {
-		_, err = m.dbMn.Exec(qr, ingr.IngredientID, item.ID, ingr.Quantity)
+		_, err = tx.Exec(qr, ingr.IngredientID, item.ID, ingr.Quantity)
 		if err != nil {
 			return fmt.Errorf("couldn't insert:%w", err)
 		}
 	}
 
-	return nil
+	return tx.Commit()
 }
 
 // Retrieve a specific menu item.
@@ -112,7 +118,7 @@ func (m *MenuDalImpl) GetMenuItem(id string) (models.MenuItem, error) {
 	var item models.MenuItem
 
 	query := `SELECT item_id,name,description,price FROM menu_items WHERE item_id=$1`
-	row, err := m.dbMn.Query(query, id)
+	row, err := m.db.Query(query, id)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return item, fmt.Errorf("no data:%w", err)
@@ -124,13 +130,14 @@ func (m *MenuDalImpl) GetMenuItem(id string) (models.MenuItem, error) {
 	if row.Next() {
 
 		qr := `SELECT ingr_id, quantity from menu_item_ingredients WHERE item_id=$1`
-		rw, err := m.dbMn.Query(qr, item.ID)
+		rw, err := m.db.Query(qr, item.ID)
 		if err != nil {
 			if err == sql.ErrNoRows {
 				return item, fmt.Errorf("no data:%w", err)
 			}
 			return item, fmt.Errorf("error retrieving data:%w ", err)
 		}
+		defer rw.Close()
 
 		for rw.Next() {
 			ingr := &models.MenuItemIngredient{}
@@ -150,11 +157,11 @@ func (m *MenuDalImpl) UpdateMenuItem(newItem models.MenuItem) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	tx, err := m.dbMn.Begin()
-	defer tx.Rollback()
+	tx, err := m.db.Begin()
 	if err != nil {
 		return fmt.Errorf("could'nt update menu item:%w", err)
 	}
+	defer tx.Rollback()
 
 	query := `UPDATE menu_items SET name=$1, price=$2, description=$3 WHERE item_id=$4`
 
@@ -162,6 +169,25 @@ func (m *MenuDalImpl) UpdateMenuItem(newItem models.MenuItem) error {
 	_, err = tx.Exec(query, newItem.Name, newItem.Price, newItem.Description, newItem.ID)
 	if err != nil {
 		return err
+	}
+
+	oldItem, err := m.GetMenuItem(newItem.ID)
+	if err != nil {
+		return fmt.Errorf("couldn't get old item fields to compare with new ones:%w", err)
+	}
+
+	if newItem.Price != oldItem.Price {
+		_, err := tx.Exec(`DELETE FROM price_history WHERE item_id=$1`, newItem.ID)
+		if err != nil {
+			return fmt.Errorf("couldn't delete price history to update it:%w", err)
+		}
+		tm := time.Now()
+		_, err = m.db.Exec(`INSERT INTO price_history(item_id, old_price, new_price, updated_at) VALUES(&1,$2,$3,$4)`,
+			newItem.ID, oldItem.Price, newItem.Price, tm)
+
+		if err != nil {
+			return fmt.Errorf("couldn't update price_history:%w", err)
+		}
 	}
 
 	//deleting ingridients
@@ -189,7 +215,7 @@ func (m *MenuDalImpl) DeleteMenuItem(id string) error {
 
 	query := `DELETE FROM menu_items WHERE item_id=$1`
 
-	_, err := m.dbMn.Exec(query, id)
+	_, err := m.db.Exec(query, id)
 
 	return err
 }

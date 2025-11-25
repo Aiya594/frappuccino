@@ -10,7 +10,7 @@ create table inventory (
 );
 
 create table inventory_transaction(
-    id varchar primary key,
+    id serial primary key,
     ingr_id varchar not null  , 
     quantity_changed numeric ,
     updated_at timestamp not null default current_timestamp,
@@ -38,10 +38,11 @@ create table menu_item_ingredients(
 );
 
 create table price_history(
-    id varchar primary key , 
+    id serial primary key , --automatically creates id 
     item_id varchar not null ,
     old_price numeric not null check(old_price>0),
     new_price numeric not null check(new_price>0),
+    updated_at TIMESTAMP not null default current_timestamp,
     foreign key (item_id) references menu_items (item_id) on delete cascade
 );
 
@@ -56,7 +57,7 @@ create table orders(
 );
 
 create table order_items(
-    id varchar primary key , --or primary key(order_id, item_id)
+    primary key(order_id, item_id), -- or id varchar primary key ,
     order_id varchar not null, --from orders
     item_id varchar not null,--from menu_items
     quantity integer not null check(quantity>0),
@@ -68,7 +69,7 @@ create table order_items(
 );
 
 create table order_status_history(
-    id varchar primary key , 
+    id serial primary key , 
     order_id varchar not null,
     status status_types,
     updated_at timestamp not null default current_timestamp,
@@ -110,17 +111,17 @@ insert into inventory(ingr_id, name, quantity, unit) values
 ('ing20','Honey', 800,'g');
 
 -- INVENTORY TRANSACTIONS
-insert into inventory_transaction(id, ingr_id, quantity_changed, updated_at) values
-('t001','ing01', -200, now() - interval '20 days'),
-('t002','ing02', -500, now() - interval '19 days'),
-('t003','ing03', -100, now() - interval '18 days'),
-('t004','ing10', -300, now() - interval '15 days'),
-('t005','ing05', -150, now() - interval '14 days'),
-('t006','ing11', -900, now() - interval '10 days'),
-('t007','ing01', 1000, now() - interval '7 days'),
-('t008','ing02', 2000, now() - interval '5 days'),
-('t009','ing08', -400, now() - interval '3 days'),
-('t010','ing14', -2000, now() - interval '1 days');
+insert into inventory_transaction(ingr_id, quantity_changed, updated_at) values
+('ing01', -200, now() - interval '20 days'),
+('ing02', -500, now() - interval '19 days'),
+('ing03', -100, now() - interval '18 days'),
+('ing10', -300, now() - interval '15 days'),
+('ing05', -150, now() - interval '14 days'),
+('ing11', -900, now() - interval '10 days'),
+('ing01', 1000, now() - interval '7 days'),
+('ing02', 2000, now() - interval '5 days'),
+('ing08', -400, now() - interval '3 days'),
+('ing14', -2000, now() - interval '1 days');
 
 -- MENU ITEMS (10 items)
 insert into menu_items(item_id, name, price, description) values
@@ -158,12 +159,12 @@ insert into menu_item_ingredients(ingr_id, item_id, quantity) values
 ('ing15','m10',300);
 
 -- PRICE HISTORY (several months)
-insert into price_history(id, item_id, old_price, new_price) values
-('ph01','m02',1200,1300),
-('ph02','m04',1500,1600),
-('ph03','m08',1700,1800),
-('ph04','m06',1600,1700),
-('ph05','m09',1800,1900);
+insert into price_history(item_id, old_price, new_price) values
+('m02',1200,1300),
+('m04',1500,1600),
+('m08',1700,1800),
+('m06',1600,1700),
+('m09',1800,1900);
 
 
 -- ORDERS (30+ orders)
@@ -200,62 +201,63 @@ insert into orders(order_id, status, customer_name, total_price, received_at, cr
 ('o30','closed','Dias',1500, now()-interval '3 days', now()-interval '3 days');
 
 -- ORDER ITEMS (for 30 orders)
-insert into order_items(id, order_id, item_id, quantity, price, customization) values
-('oi01','o01','m04',1,1600,'{}'),
-('oi02','o02','m02',2,2600,'{}'),
-('oi03','o03','m01',1,800,'{}'),
-('oi04','o04','m06',1,1700,'{}'),
-('oi05','o05','m05',1,900,'{}'),
-('oi06','o06','m09',1,1900,'{}'),
-('oi07','o07','m03',1,1400,'{}'),
-('oi08','o08','m08',1,1800,'{}'),
-('oi09','o09','m02',1,1300,'{}'),
-('oi10','o10','m10',1,1500,'{}'),
-('oi11','o11','m05',1,900,'{}'),
-('oi12','o12','m07',1,1100,'{}'),
-('oi13','o13','m06',1,1700,'{}'),
-('oi14','o14','m04',1,1600,'{}'),
-('oi15','o15','m02',2,2600,'{}'),
-('oi16','o16','m01',1,900,'{}'),
-('oi17','o17','m07',1,1100,'{}'),
-('oi18','o18','m03',1,1400,'{}'),
-('oi19','o19','m01',1,800,'{}'),
-('oi20','o20','m09',1,1900,'{}'),
-('oi21','o21','m10',1,1500,'{}'),
-('oi22','o22','m05',1,900,'{}'),
-('oi23','o23','m02',2,2600,'{}'),
-('oi24','o24','m06',1,1700,'{}'),
-('oi25','o25','m01',1,800,'{}'),
-('oi26','o26','m03',1,1300,'{}'),
-('oi27','o27','m04',1,1600,'{}'),
-('oi28','o28','m08',1,1800,'{}'),
-('oi29','o29','m07',1,1400,'{}'),
-('oi30','o30','m01',1,1500,'{}');
+insert into order_items( order_id, item_id, quantity, price, customization) values
+('o02','m02',2,2600,'{}'),
+('o03','m01',1,800,'{}'),
+('o04','m06',1,1700,'{}'),
+('o01','m04',1,1600,'{}'),
+('o05','m05',1,900,'{}'),
+('o06','m09',1,1900,'{}'),
+('o07','m03',1,1400,'{}'),
+('o08','m08',1,1800,'{}'),
+('o09','m02',1,1300,'{}'),
+('o10','m10',1,1500,'{}'),
+('o11','m05',1,900,'{}'),
+('o12','m07',1,1100,'{}'),
+('o13','m06',1,1700,'{}'),
+('o14','m04',1,1600,'{}'),
+('o15','m02',2,2600,'{}'),
+('o16','m01',1,900,'{}'),
+('o17','m07',1,1100,'{}'),
+('o18','m03',1,1400,'{}'),
+('o19','m01',1,800,'{}'),
+('o20','m09',1,1900,'{}'),
+('o21','m10',1,1500,'{}'),
+('o22','m05',1,900,'{}'),
+('o23','m02',2,2600,'{}'),
+('o24','m06',1,1700,'{}'),
+('o25','m01',1,800,'{}'),
+('o26','m03',1,1300,'{}'),
+('o27','m04',1,1600,'{}'),
+('o28','m08',1,1800,'{}'),
+('o29','m07',1,1400,'{}'),
+('o30','m01',1,1500,'{}');
 
 -- ORDER STATUS HISTORY
-insert into order_status_history(id, order_id, status, updated_at) values
-('h01','o01','open', now()-interval '10 days'),
-('h02','o01','closed', now()-interval '9 days'),
-('h03','o02','open', now()-interval '9 days'),
-('h04','o02','closed', now()-interval '9 days'),
-('h05','o03','open', now()-interval '9 days'),
-('h06','o04','open', now()-interval '8 days'),
-('h07','o04','closed', now()-interval '8 days'),
-('h08','o06','open', now()-interval '7 days'),
-('h09','o06','closed', now()-interval '7 days'),
-('h10','o07','open', now()-interval '6 days'),
-('h11','o07','closed', now()-interval '6 days'),
-('h12','o09','open', now()-interval '5 days'),
-('h13','o09','closed', now()-interval '5 days'),
-('h14','o10','open', now()-interval '5 days'),
-('h15','o10','closed', now()-interval '5 days'),
-('h16','o12','open', now()-interval '4 days'),
-('h17','o12','closed', now()-interval '4 days'),
-('h18','o14','open', now()-interval '3 days'),
-('h19','o14','closed', now()-interval '3 days'),
-('h20','o16','open', now()-interval '2 days'),
-('h21','o16','closed', now()-interval '2 days'),
-('h22','o18','open', now()-interval '2 days'),
-('h23','o18','closed', now()-interval '2 days'),
-('h24','o20','open', now()-interval '1 days'),
-('h25','o20','closed', now()-interval '1 days');
+insert into order_status_history (order_id, status, updated_at) values
+('o01', 'open',   now() - interval '10 days'),
+('o01', 'closed', now() - interval '9 days'),
+('o02', 'open',   now() - interval '9 days'),
+('o02', 'closed', now() - interval '9 days'),
+('o03', 'open',   now() - interval '9 days'),
+('o04', 'open',   now() - interval '8 days'),
+('o04', 'closed', now() - interval '8 days'),
+('o06', 'open',   now() - interval '7 days'),
+('o06', 'closed', now() - interval '7 days'),
+('o07', 'open',   now() - interval '6 days'),
+('o07', 'closed', now() - interval '6 days'),
+('o09', 'open',   now() - interval '5 days'),
+('o09', 'closed', now() - interval '5 days'),
+('o10', 'open',   now() - interval '5 days'),
+('o10', 'closed', now() - interval '5 days'),
+('o12', 'open',   now() - interval '4 days'),
+('o12', 'closed', now() - interval '4 days'),
+('o14', 'open',   now() - interval '3 days'),
+('o14', 'closed', now() - interval '3 days'),
+('o16', 'open',   now() - interval '2 days'),
+('o16', 'closed', now() - interval '2 days'),
+('o18', 'open',   now() - interval '2 days'),
+('o18', 'closed', now() - interval '2 days'),
+('o20', 'open',   now() - interval '1 days'),
+('o20', 'closed', now() - interval '1 days');
+

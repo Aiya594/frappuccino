@@ -8,12 +8,12 @@ import (
 )
 
 type InventoryDalImpl struct {
-	dbInv *sql.DB
-	mu    sync.Mutex
+	db *sql.DB
+	mu sync.Mutex
 }
 
 func NewInventoryDal(db *sql.DB) *InventoryDalImpl {
-	return &InventoryDalImpl{dbInv: db}
+	return &InventoryDalImpl{db: db}
 }
 
 type InventoryDal interface {
@@ -35,7 +35,7 @@ func (d *InventoryDalImpl) GetInventoryUnLocked() ([]models.InventoryItem, error
 	var items []models.InventoryItem
 
 	query := `SELECT * FROM inventory`
-	rows, err := d.dbInv.Query(query)
+	rows, err := d.db.Query(query)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("no data:%w", err)
@@ -62,19 +62,20 @@ func (d *InventoryDalImpl) GetInventoryUnLocked() ([]models.InventoryItem, error
 func (d *InventoryDalImpl) PostInventoryItem(newItem models.InventoryItem) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	// items, err := d.GetInventoryUnLocked()
-	// if err != nil {
-	// 	return err
-	// }
-	// items = append(items, newItem)
-	// data, err := json.MarshalIndent(items, "", " ")
-	// if err != nil {
-	// 	return fmt.Errorf("couldn't marshal new item: %w", ErrInternalError)
-	// }
-	// if err = os.WriteFile(d.jsonPath, data, 0o644); err != nil {
-	// 	return fmt.Errorf("coundn't write new inventory item: %w", ErrInternalError)
-	// }
-	return nil
+
+	tx, err := d.db.Begin()
+	if err != nil {
+		return fmt.Errorf("couldn't post item:%w", err)
+	}
+	defer tx.Rollback()
+
+	query := `INSERT INTO inventory(ingr_id,name,quantity,unit) VALUES($1,$2,$3,$4)`
+	_, err = d.db.Exec(query, newItem.IngredientID, newItem.Name, newItem.Quantity, newItem.Unit)
+	if err != nil {
+		return fmt.Errorf("couldn't insert:%w", err)
+	}
+
+	return tx.Commit()
 }
 
 func (d *InventoryDalImpl) GetInventoryItem(id string) (models.InventoryItem, error) {
@@ -84,7 +85,7 @@ func (d *InventoryDalImpl) GetInventoryItem(id string) (models.InventoryItem, er
 
 	query := `SELECT ingr_id, name,quantity,unit FROM inventory WHERE ingr_id=$1`
 
-	row, err := d.dbInv.Query(query)
+	row, err := d.db.Query(query)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return item, fmt.Errorf("no data:%w", err)
@@ -109,18 +110,28 @@ func (d *InventoryDalImpl) GetInventoryItem(id string) (models.InventoryItem, er
 func (d *InventoryDalImpl) UpdateInventory(items []models.InventoryItem) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	// make json format
-	// data, err := json.MarshalIndent(items, "", " ")
-	// if err != nil {
-	// 	return fmt.Errorf("couldn't marshal items: %w", ErrInternalError)
-	// }
 
-	// // write
-	// if err = os.WriteFile(d.jsonPath, data, 0o644); err != nil {
-	// 	return fmt.Errorf("couldn't write to inventory.json: %w", ErrInternalError)
-	// }
+	tx, err := d.db.Begin()
+	if err != nil {
+		return fmt.Errorf("could'nt update inventory item:%w", err)
+	}
+	defer tx.Rollback()
 
-	return nil
+	for _, item := range items {
+		err = d.updateOneItemTx(tx, item)
+		if err != nil {
+			return fmt.Errorf("could'nt update inventory item with id=%s:%w", item.IngredientID, err)
+		}
+	}
+
+	return tx.Commit()
+}
+
+func (d *InventoryDalImpl) updateOneItemTx(tx *sql.Tx, item models.InventoryItem) error {
+	query := `UPDATE inventory SET name=$1, quantity=$2, unit=$3 WHERE ingr_id=$4`
+
+	_, err := tx.Exec(query, item.Name, item.Quantity, item.Unit, item.IngredientID)
+	return err
 }
 
 func (d *InventoryDalImpl) DeleteInventoryItem(id string) error {
@@ -129,28 +140,26 @@ func (d *InventoryDalImpl) DeleteInventoryItem(id string) error {
 
 	query := `DELETE FROM inventory WHERE ingr_id=$1`
 
-	tx, err := d.dbInv.Begin()
+	tx, err := d.db.Begin()
 	if err != nil {
 		return err
 	}
+	defer tx.Rollback()
 
 	//first check if this ingredient is used in any menu items
 	var count int
 	err = tx.QueryRow("SELECT COUNT(*) FROM menu_item_ingredients WHERE inventory_id = $1", id).Scan(&count)
 	if err != nil {
-		tx.Rollback()
 		return err
 	}
 
 	if count > 0 {
-		tx.Rollback()
 		return fmt.Errorf("couldn't delete:%w", ErrItemInUse)
 	}
 
 	//delete the item
 	_, err = tx.Exec(query, id)
 	if err != nil {
-		tx.Rollback()
 		return err
 	}
 

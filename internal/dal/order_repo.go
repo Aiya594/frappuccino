@@ -2,22 +2,18 @@ package dal
 
 import (
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"hot-coffee/models"
-	"io"
-	"os"
 	"sync"
 )
 
 type OrderDalImpl struct {
-	dbOrd    *sql.DB
-	jsonPath string
-	mu       sync.Mutex
+	db *sql.DB
+	mu sync.Mutex
 }
 
 func NewOrderDal(db *sql.DB) *OrderDalImpl {
-	return &OrderDalImpl{dbOrd: db}
+	return &OrderDalImpl{db: db}
 }
 
 type OrderDal interface {
@@ -33,24 +29,24 @@ func (d *OrderDalImpl) PostOrder(order models.Order) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	// get orders from JSON
-	items, err := d.GetOrdersUnlocked()
-	if err != nil {
-		return err
-	}
+	// items, err := d.GetOrdersUnlocked()
+	// if err != nil {
+	// 	return err
+	// }
 
-	// append
-	items = append(items, order)
+	// // append
+	// items = append(items, order)
 
-	// write again
-	bytes, err := json.MarshalIndent(items, "", " ")
-	if err != nil {
-		return fmt.Errorf("coundn't marshal new order: %w", ErrInternalError)
-	}
+	// // write again
+	// bytes, err := json.MarshalIndent(items, "", " ")
+	// if err != nil {
+	// 	return fmt.Errorf("coundn't marshal new order: %w", ErrInternalError)
+	// }
 
-	err = os.WriteFile(d.jsonPath, bytes, 0o644)
-	if err != nil {
-		return fmt.Errorf("coundn't write new order: %w", ErrInternalError)
-	}
+	// err = os.WriteFile(d.jsonPath, bytes, 0o644)
+	// if err != nil {
+	// 	return fmt.Errorf("coundn't write new order: %w", ErrInternalError)
+	// }
 
 	return nil
 }
@@ -63,27 +59,28 @@ func (d *OrderDalImpl) GetOrders() ([]models.Order, error) {
 }
 
 func (d *OrderDalImpl) GetOrdersUnlocked() ([]models.Order, error) {
-	// check existence
-	jsonFile, err := os.OpenFile(d.jsonPath, os.O_RDWR|os.O_CREATE, 0o644)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't open orders.json: %w", ErrInternalError)
-	}
-
-	// read json file
-	bytes, err := io.ReadAll(jsonFile)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't read orders.json: %w", ErrInternalError)
-	}
-	defer jsonFile.Close()
-	if len(bytes) == 0 {
-		return nil, nil
-	}
 	var orders []models.Order
+	// check existence
+	// jsonFile, err := os.OpenFile(d.jsonPath, os.O_RDWR|os.O_CREATE, 0o644)
+	// if err != nil {
+	// 	return nil, fmt.Errorf("couldn't open orders.json: %w", ErrInternalError)
+	// }
 
-	err = json.Unmarshal(bytes, &orders)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't unmarshal orders.json: %w", ErrInternalError)
-	}
+	// // read json file
+	// bytes, err := io.ReadAll(jsonFile)
+	// if err != nil {
+	// 	return nil, fmt.Errorf("couldn't read orders.json: %w", ErrInternalError)
+	// }
+	// defer jsonFile.Close()
+	// if len(bytes) == 0 {
+	// 	return nil, nil
+	// }
+	//
+
+	// err = json.Unmarshal(bytes, &orders)
+	// if err != nil {
+	// 	return nil, fmt.Errorf("couldn't unmarshal orders.json: %w", ErrInternalError)
+	// }
 
 	return orders, nil
 }
@@ -93,16 +90,16 @@ func (d *OrderDalImpl) GetOrder(id string) (models.Order, error) {
 	defer d.mu.Unlock()
 	var res models.Order
 
-	orders, err := d.GetOrdersUnlocked()
-	if err != nil {
-		return res, err
-	}
+	// orders, err := d.GetOrdersUnlocked()
+	// if err != nil {
+	// 	return res, err
+	// }
 
-	for _, order := range orders {
-		if order.ID == id {
-			return order, nil
-		}
-	}
+	// for _, order := range orders {
+	// 	if order.ID == id {
+	// 		return order, nil
+	// 	}
+	// }
 
 	return res, fmt.Errorf("order wasn't found in orders.json: %w", ErrOrderNotFound)
 }
@@ -111,17 +108,17 @@ func (d *OrderDalImpl) UpdateOrders(orders []models.Order) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	// make json format
-	data, err := json.MarshalIndent(orders, "", " ")
-	if err != nil {
-		return fmt.Errorf("couldn't marshal orders: %w", ErrInternalError)
-	}
+	// // make json format
+	// data, err := json.MarshalIndent(orders, "", " ")
+	// if err != nil {
+	// 	return fmt.Errorf("couldn't marshal orders: %w", ErrInternalError)
+	// }
 
-	// write
-	err = os.WriteFile(d.jsonPath, data, 0o644)
-	if err != nil {
-		return fmt.Errorf("couldn't write to orders.json: %w", ErrInternalError)
-	}
+	// // write
+	// err = os.WriteFile(d.jsonPath, data, 0o644)
+	// if err != nil {
+	// 	return fmt.Errorf("couldn't write to orders.json: %w", ErrInternalError)
+	// }
 
 	return nil
 }
@@ -129,38 +126,38 @@ func (d *OrderDalImpl) UpdateOrders(orders []models.Order) error {
 func (d *OrderDalImpl) DeleteOrder(id string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	orders, err := d.GetOrdersUnlocked()
-	if err != nil {
-		return err
-	}
+	// orders, err := d.GetOrdersUnlocked()
+	// if err != nil {
+	// 	return err
+	// }
 
-	found := false
+	// found := false
 
-	var neworders []models.Order
+	// var neworders []models.Order
 
-	for _, order := range orders {
-		if order.ID != id {
-			neworders = append(neworders, order)
-		} else {
-			found = true
-		}
-	}
+	// for _, order := range orders {
+	// 	if order.ID != id {
+	// 		neworders = append(neworders, order)
+	// 	} else {
+	// 		found = true
+	// 	}
+	// }
 
-	if !found {
-		return fmt.Errorf("order wasn't found in orders.json: %w", ErrOrderNotFound)
-	}
+	// if !found {
+	// 	return fmt.Errorf("order wasn't found in orders.json: %w", ErrOrderNotFound)
+	// }
 
-	// write back
-	data, err := json.MarshalIndent(neworders, "", " ")
-	if err != nil {
-		return fmt.Errorf("couldn't marshal orders: %w", ErrInternalError)
-	}
+	// // write back
+	// data, err := json.MarshalIndent(neworders, "", " ")
+	// if err != nil {
+	// 	return fmt.Errorf("couldn't marshal orders: %w", ErrInternalError)
+	// }
 
-	// write
-	err = os.WriteFile(d.jsonPath, data, 0o644)
-	if err != nil {
-		return fmt.Errorf("couldn't write to orders.json: %w", ErrInternalError)
-	}
+	// // write
+	// err = os.WriteFile(d.jsonPath, data, 0o644)
+	// if err != nil {
+	// 	return fmt.Errorf("couldn't write to orders.json: %w", ErrInternalError)
+	// }
 
 	return nil
 }
@@ -168,45 +165,45 @@ func (d *OrderDalImpl) DeleteOrder(id string) error {
 func (d *OrderDalImpl) CloseOrder(id string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	orders, err := d.GetOrdersUnlocked()
-	if err != nil {
-		return err
-	}
+	// orders, err := d.GetOrdersUnlocked()
+	// if err != nil {
+	// 	return err
+	// }
 
-	found := false
+	// found := false
 
-	var neworders []models.Order
+	// var neworders []models.Order
 
-	for _, order := range orders {
-		if order.ID != id {
-			neworders = append(neworders, order)
-		} else {
-			if order.Status != "closed" {
-				order.Status = "closed"
-			} else {
-				return fmt.Errorf("order already closed: %w", ErrInvalidRequest)
-			}
-			neworders = append(neworders, order)
-			found = true
-		}
-	}
+	// for _, order := range orders {
+	// 	if order.ID != id {
+	// 		neworders = append(neworders, order)
+	// 	} else {
+	// 		if order.Status != "closed" {
+	// 			order.Status = "closed"
+	// 		} else {
+	// 			return fmt.Errorf("order already closed: %w", ErrInvalidRequest)
+	// 		}
+	// 		neworders = append(neworders, order)
+	// 		found = true
+	// 	}
+	// }
 
-	if !found {
-		return fmt.Errorf("order wasn't found in orders.json: %w", ErrOrderNotFound)
-	}
+	// if !found {
+	// 	return fmt.Errorf("order wasn't found in orders.json: %w", ErrOrderNotFound)
+	// }
 
-	// return d.UpdateOrders(neworders)
-	// write back
-	data, err := json.MarshalIndent(neworders, "", " ")
-	if err != nil {
-		return fmt.Errorf("couldn't marshal orders: %w", ErrInternalError)
-	}
+	// // return d.UpdateOrders(neworders)
+	// // write back
+	// data, err := json.MarshalIndent(neworders, "", " ")
+	// if err != nil {
+	// 	return fmt.Errorf("couldn't marshal orders: %w", ErrInternalError)
+	// }
 
-	// write
-	err = os.WriteFile(d.jsonPath, data, 0o644)
-	if err != nil {
-		return fmt.Errorf("couldn't write to orders.json: %w", ErrInternalError)
-	}
+	// // write
+	// err = os.WriteFile(d.jsonPath, data, 0o644)
+	// if err != nil {
+	// 	return fmt.Errorf("couldn't write to orders.json: %w", ErrInternalError)
+	// }
 
 	return nil
 }
