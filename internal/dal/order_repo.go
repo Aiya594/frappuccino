@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"hot-coffee/models"
 	"sync"
+	"time"
 )
 
 type OrderDalImpl struct {
@@ -28,25 +29,40 @@ type OrderDal interface {
 func (d *OrderDalImpl) PostOrder(order models.Order) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	// get orders from JSON
-	// items, err := d.GetOrdersUnlocked()
-	// if err != nil {
-	// 	return err
-	// }
 
-	// // append
-	// items = append(items, order)
+	tx, err := d.db.Begin()
+	if err != nil {
+		return fmt.Errorf("couldn't post new order:%w", err)
+	}
 
-	// // write again
-	// bytes, err := json.MarshalIndent(items, "", " ")
-	// if err != nil {
-	// 	return fmt.Errorf("coundn't marshal new order: %w", ErrInternalError)
-	// }
+	var total_price float64
+	for _, item := range order.Items {
+		total_price += item.Price * float64(item.Quantity)
+	}
 
-	// err = os.WriteFile(d.jsonPath, bytes, 0o644)
-	// if err != nil {
-	// 	return fmt.Errorf("coundn't write new order: %w", ErrInternalError)
-	// }
+	_, err = tx.Exec(`INSERT INTO orders(order_id,status,customer_name,created_at,total_price)
+	VALUES ($1,$2,$3,$4,$5)`, order.ID, order.Status, order.CustomerName, order.CreatedAt, total_price)
+	if err != nil {
+		tx.Rollback()
+		return fmt.Errorf("culdn't insert new order into table:%w", err)
+	}
+
+	for _, item := range order.Items {
+		_, err = tx.Exec(`INSERT INTO order_items(order_id, item_id, quantity, price) 
+		VALUES($1,$2,$3,$4)`, order.ID, item.ProductID, item.Quantity, item.Price)
+		if err != nil {
+			tx.Rollback()
+			return fmt.Errorf("couldn't insert order item details, item_id=%s :%w", item.ProductID, err)
+		}
+	}
+
+	tm := time.Now()
+	_, err = tx.Exec(`INSERT INTO order_status_history(order_id, status, updatetd_at) 
+	VALUES($1,$2,$3)`, order.ID, order.Status, tm)
+	if err != nil {
+		tx.Rollback()
+		return fmt.Errorf("couldn't insert data into order_status_history:%w", err)
+	}
 
 	return nil
 }
@@ -60,32 +76,15 @@ func (d *OrderDalImpl) GetOrders() ([]models.Order, error) {
 
 func (d *OrderDalImpl) GetOrdersUnlocked() ([]models.Order, error) {
 	var orders []models.Order
-	// type Order struct {
-	// 	ID           string      `json:"order_id"`
-	// 	CustomerName string      `json:"customer_name"`
-	// 	Items        []OrderItem `json:"items"`
-	// 	Status       string      `json:"status"`
-	// 	CreatedAt    string      `json:"created_at"`
-	// }
-	// type OrderItem struct {
-	// 	ProductID string `json:"product_id"`
-	// 	Quantity  int    `json:"quantity"`
-	//	Price     float64 `json:"price"` //????
-	// }
 
-	tx, err := d.db.Begin()
-	if err != nil {
-		return orders, fmt.Errorf("couldn't get orders:%w", err)
-	}
-	defer tx.Rollback()
-
-	rows, err := tx.Query(`SELECT order_id, customer_name, status, received_at FROM orders`)
+	rows, err := d.db.Query(`SELECT order_id, customer_name, status, received_at FROM orders`)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("no data:%w", err)
 		}
 		return nil, fmt.Errorf("error retrieving data:%w ", err)
 	}
+	defer rows.Close()
 
 	for rows.Next() {
 		order := &models.Order{}
@@ -94,13 +93,12 @@ func (d *OrderDalImpl) GetOrdersUnlocked() ([]models.Order, error) {
 			return nil, fmt.Errorf("couldn't scan order:%w", err)
 		}
 
-		rw, err := tx.Query(`SELECT item_id, quantity,price FROM order_items WHERE order_id=$1`, order.ID)
+		rw, err := d.db.Query(`SELECT item_id, quantity,price FROM order_items WHERE order_id=$1`, order.ID)
 		if err != nil {
-			if err == sql.ErrNoRows {
-				return nil, fmt.Errorf("no data:%w", err)
-			}
 			return nil, fmt.Errorf("error retrieving data:%w ", err)
 		}
+		defer rw.Close()
+
 		for rw.Next() {
 			item := &models.OrderItem{}
 			if err = rw.Scan(&item.ProductID, &item.Quantity, &item.Price); err != nil {
@@ -111,7 +109,7 @@ func (d *OrderDalImpl) GetOrdersUnlocked() ([]models.Order, error) {
 		orders = append(orders, *order)
 	}
 
-	return orders, tx.Commit()
+	return orders, nil
 }
 
 func (d *OrderDalImpl) GetOrder(id string) (models.Order, error) {
@@ -119,23 +117,20 @@ func (d *OrderDalImpl) GetOrder(id string) (models.Order, error) {
 	defer d.mu.Unlock()
 	order := &models.Order{}
 
-	tx, err := d.db.Begin()
-	if err != nil {
-		return *order, fmt.Errorf("couldn't get order:%w", err)
-	}
-	defer tx.Rollback()
-
-	rw := tx.QueryRow(`SELECT order_id, customer_name, status, received_at FROM orders WHERE order_id=$1`, id)
+	rw := d.db.QueryRow(`SELECT order_id, customer_name, status, received_at FROM orders WHERE order_id=$1`, id)
 	if err := rw.Scan(&order.ID, &order.CustomerName, &order.Status, &order.CreatedAt); err != nil {
 		return *order, fmt.Errorf("couldn't scan order:%w", err)
 	}
-	rows, err := tx.Query(`SELECT item_id, quantity,price FROM order_items WHERE order_id=$1`, order.ID)
+
+	rows, err := d.db.Query(`SELECT item_id, quantity,price FROM order_items WHERE order_id=$1`, order.ID)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return *order, fmt.Errorf("no data:%w", err)
 		}
 		return *order, fmt.Errorf("error retrieving data:%w ", err)
 	}
+	defer rows.Close()
+
 	for rows.Next() {
 		item := &models.OrderItem{}
 		if err = rw.Scan(&item.ProductID, &item.Quantity, &item.Price); err != nil {
@@ -144,7 +139,7 @@ func (d *OrderDalImpl) GetOrder(id string) (models.Order, error) {
 		order.Items = append(order.Items, *item)
 	}
 
-	return *order, tx.Commit()
+	return *order, nil
 }
 
 func (d *OrderDalImpl) UpdateOrders(orders []models.Order) error {

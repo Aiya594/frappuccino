@@ -1,6 +1,6 @@
 - [done ] change menu_dal -all endpoints work correctly (just need to fix error messages in service)
 - [done ] cahnge inventory_dal -all endpoints work correctly (just need to fix error messages in service)
-- [ ] cahnge order_dal
+- [ ] cahnge order_dal in orders table delete recieved at column
 
 - [ ] use Arrays in sql somewhere(odk where)
 

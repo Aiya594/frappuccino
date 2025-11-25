@@ -93,7 +93,7 @@ func (m *MenuDalImpl) PostMenuItem(item models.MenuItem) error {
 	if err != nil {
 		return fmt.Errorf("couldn't post item:%w", err)
 	}
-	defer tx.Rollback()
+	// defer tx.Rollback()
 
 	query := `INSERT INTO menu_items (item_id, name, price, description, created_at)
 	VALUES($1,$2,$3,$4,$5) `
@@ -101,6 +101,7 @@ func (m *MenuDalImpl) PostMenuItem(item models.MenuItem) error {
 
 	_, err = tx.Exec(query, item.ID, item.Name, item.Price, item.Description, tm)
 	if err != nil {
+		tx.Rollback()
 		return fmt.Errorf("couldn't insert:%w", err)
 	}
 
@@ -109,6 +110,7 @@ func (m *MenuDalImpl) PostMenuItem(item models.MenuItem) error {
 	for _, ingr := range item.Ingredients {
 		_, err = tx.Exec(qr, ingr.IngredientID, item.ID, ingr.Quantity)
 		if err != nil {
+			tx.Rollback()
 			return fmt.Errorf("couldn't insert:%w", err)
 		}
 	}
@@ -171,12 +173,12 @@ func (m *MenuDalImpl) UpdateMenuItem(newItem models.MenuItem) error {
 	if err != nil {
 		return fmt.Errorf("could'nt update menu item:%w", err)
 	}
-	defer tx.Rollback()
 
 	// getting info about old item
 	oldItem := &models.MenuItem{}
 	rw := tx.QueryRow(`SELECT price FROM menu_items WHERE item_id=$1`, newItem.ID)
 	if err = rw.Scan(&oldItem.Price); err != nil {
+		tx.Rollback()
 		return fmt.Errorf("couldn't scan price of item:%w", err)
 	}
 
@@ -186,6 +188,7 @@ func (m *MenuDalImpl) UpdateMenuItem(newItem models.MenuItem) error {
 	_, err = tx.Exec(query, newItem.Name, newItem.Price, newItem.Description, newItem.ID)
 	log.Print("executed query")
 	if err != nil {
+		tx.Rollback()
 		return err
 	}
 
@@ -200,6 +203,7 @@ func (m *MenuDalImpl) UpdateMenuItem(newItem models.MenuItem) error {
 		log.Print("prices are different")
 		_, err := tx.Exec(`DELETE FROM price_history WHERE item_id=$1`, newItem.ID)
 		if err != nil {
+			tx.Rollback()
 			return fmt.Errorf("couldn't delete price history to update it:%w", err)
 		}
 		tm := time.Now()
@@ -207,6 +211,7 @@ func (m *MenuDalImpl) UpdateMenuItem(newItem models.MenuItem) error {
 			newItem.ID, oldPrice, newItem.Price, tm)
 
 		if err != nil {
+			tx.Rollback()
 			return fmt.Errorf("couldn't update price_history:%w", err)
 		}
 	}
@@ -215,6 +220,7 @@ func (m *MenuDalImpl) UpdateMenuItem(newItem models.MenuItem) error {
 	_, err = tx.Exec(`DELETE FROM menu_item_ingredients WHERE item_id=$1`, newItem.ID)
 	log.Print("deleted item_INGRS")
 	if err != nil {
+		tx.Rollback()
 		return err
 	}
 
@@ -224,6 +230,7 @@ func (m *MenuDalImpl) UpdateMenuItem(newItem models.MenuItem) error {
 	for _, ingr := range newItem.Ingredients {
 		_, err = tx.Exec(qr, newItem.ID, ingr.IngredientID, ingr.Quantity)
 		if err != nil {
+			tx.Rollback()
 			return err
 		}
 	}

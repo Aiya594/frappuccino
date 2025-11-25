@@ -62,7 +62,7 @@ create table order_items(
     item_id varchar not null,--from menu_items
     quantity integer not null check(quantity>0),
     price numeric not null check(price>0), --quantity*menu_items(price)
-    customization jsonb ,
+    customization jsonb,
     
     foreign key (order_id) references orders (order_id) on delete cascade,
     foreign key (item_id) references menu_items (item_id) on delete set null

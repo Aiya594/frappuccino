@@ -67,11 +67,12 @@ func (d *InventoryDalImpl) PostInventoryItem(newItem models.InventoryItem) error
 	if err != nil {
 		return fmt.Errorf("couldn't post item:%w", err)
 	}
-	defer tx.Rollback()
+	// defer tx.Rollback()
 
 	query := `INSERT INTO inventory(ingr_id,name,quantity,unit) VALUES($1,$2,$3,$4)`
 	_, err = d.db.Exec(query, newItem.IngredientID, newItem.Name, newItem.Quantity, newItem.Unit)
 	if err != nil {
+		tx.Rollback()
 		return fmt.Errorf("couldn't insert:%w", err)
 	}
 
@@ -94,7 +95,7 @@ func (d *InventoryDalImpl) GetInventoryItem(id string) (models.InventoryItem, er
 	}
 	defer row.Close()
 
-	if row.Next() { //return bool
+	if row.Next() { // return bool
 		err = row.Scan(&item.IngredientID, &item.Name, &item.Quantity, &item.Unit)
 		if err != nil {
 			return item, err
@@ -115,11 +116,12 @@ func (d *InventoryDalImpl) UpdateInventory(items []models.InventoryItem) error {
 	if err != nil {
 		return fmt.Errorf("could'nt update inventory item:%w", err)
 	}
-	defer tx.Rollback()
+	// defer tx.Rollback()
 
 	for _, item := range items {
 		err = d.updateOneItemTx(tx, item)
 		if err != nil {
+			tx.Rollback()
 			return fmt.Errorf("could'nt update inventory item with id=%s:%w", item.IngredientID, err)
 		}
 	}
@@ -144,22 +146,25 @@ func (d *InventoryDalImpl) DeleteInventoryItem(id string) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	// defer tx.Rollback()
 
-	//first check if this ingredient is used in any menu items
+	// first check if this ingredient is used in any menu items
 	var count int
 	err = tx.QueryRow("SELECT COUNT(*) FROM menu_item_ingredients WHERE ingr_id = $1", id).Scan(&count)
 	if err != nil {
+		tx.Rollback()
 		return err
 	}
 
 	if count > 0 {
+		tx.Rollback()
 		return fmt.Errorf("couldn't delete:%w", ErrItemInUse)
 	}
 
-	//delete the item
+	// delete the item
 	_, err = tx.Exec(query, id)
 	if err != nil {
+		tx.Rollback()
 		return err
 	}
 
