@@ -85,7 +85,7 @@ func (d *InventoryDalImpl) GetInventoryItem(id string) (models.InventoryItem, er
 
 	query := `SELECT ingr_id, name,quantity,unit FROM inventory WHERE ingr_id=$1`
 
-	row, err := d.db.Query(query)
+	row, err := d.db.Query(query, id)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return item, fmt.Errorf("no data:%w", err)
@@ -128,9 +128,9 @@ func (d *InventoryDalImpl) UpdateInventory(items []models.InventoryItem) error {
 }
 
 func (d *InventoryDalImpl) updateOneItemTx(tx *sql.Tx, item models.InventoryItem) error {
-	query := `UPDATE inventory SET name=$1, quantity=$2, unit=$3 WHERE ingr_id=$4`
+	_, err := tx.Exec(`UPDATE inventory SET name=$1, quantity=$2, unit=$3 WHERE ingr_id=$4`,
+		item.Name, item.Quantity, item.Unit, item.IngredientID)
 
-	_, err := tx.Exec(query, item.Name, item.Quantity, item.Unit, item.IngredientID)
 	return err
 }
 
@@ -148,7 +148,7 @@ func (d *InventoryDalImpl) DeleteInventoryItem(id string) error {
 
 	//first check if this ingredient is used in any menu items
 	var count int
-	err = tx.QueryRow("SELECT COUNT(*) FROM menu_item_ingredients WHERE inventory_id = $1", id).Scan(&count)
+	err = tx.QueryRow("SELECT COUNT(*) FROM menu_item_ingredients WHERE ingr_id = $1", id).Scan(&count)
 	if err != nil {
 		return err
 	}
