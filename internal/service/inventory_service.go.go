@@ -3,11 +3,10 @@ package service
 import (
 	"errors"
 	"fmt"
-	"strconv"
-	"strings"
-
 	"hot-coffee/internal/dal"
 	"hot-coffee/models"
+	"strconv"
+	"strings"
 )
 
 var (
@@ -163,7 +162,7 @@ func (s *InventoryServiceImpl) UpdateInventoryItem(id string, newItem models.Inv
 
 	for i := range items {
 		if items[i].IngredientID == newItem.IngredientID {
-			items[i] = newItem
+			// items[i] = newItem
 			updItem = newItem
 			found = true
 		}
@@ -174,7 +173,7 @@ func (s *InventoryServiceImpl) UpdateInventoryItem(id string, newItem models.Inv
 	}
 
 	// write updated
-	return updItem, s.inventDal.UpdateInventory(items)
+	return updItem, s.inventDal.UpdateInventory(updItem)
 }
 
 func (s *InventoryServiceImpl) DeleteInventoryItem(id string) error {
@@ -182,7 +181,13 @@ func (s *InventoryServiceImpl) DeleteInventoryItem(id string) error {
 }
 
 func (s *InventoryServiceImpl) UpdateInventoryAll(items []models.InventoryItem) error {
-	return s.inventDal.UpdateInventory(items)
+	for _, item := range items {
+		err := s.inventDal.UpdateInventory(item)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func noEscapes(s string) error {

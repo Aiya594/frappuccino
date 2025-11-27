@@ -110,17 +110,28 @@ insert into inventory(ingr_id, name, quantity, unit) values
 ('ing20','Honey', 800,'g');
 
 -- INVENTORY TRANSACTIONS
-insert into inventory_transaction(ingr_id, quantity_changed, updated_at) values
-('ing01', -200, now() - interval '20 days'),
-('ing02', -500, now() - interval '19 days'),
-('ing03', -100, now() - interval '18 days'),
-('ing10', -300, now() - interval '15 days'),
-('ing05', -150, now() - interval '14 days'),
-('ing11', -900, now() - interval '10 days'),
-('ing01', 1000, now() - interval '7 days'),
-('ing02', 2000, now() - interval '5 days'),
-('ing08', -400, now() - interval '3 days'),
-('ing14', -2000, now() - interval '1 days');
+insert into inventory_transaction(ingr_id, quantity_changed) values
+('ing01', 5000),
+('ing02', 12000),
+('ing03', 3000),
+('ing04', 2000),
+('ing05', 1500),
+('ing06', 1700),
+('ing07', 500),
+('ing08', 2500),
+('ing09', 200),
+('ing10', 1800),
+('ing11', 9000),
+('ing12', 300),
+('ing13', 400),
+('ing14', 50000),
+('ing15', 5000),
+('ing16', 300),
+('ing17', 1200),
+('ing18', 2500),
+('ing19', 500),
+('ing20', 800);
+
 
 -- MENU ITEMS (10 items)
 insert into menu_items(item_id, name, price, description) values

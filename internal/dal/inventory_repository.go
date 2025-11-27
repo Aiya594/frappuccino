@@ -20,7 +20,7 @@ type InventoryDal interface {
 	PostInventoryItem(models.InventoryItem) error
 	GetInventory() ([]models.InventoryItem, error)
 	GetInventoryItem(id string) (models.InventoryItem, error)
-	UpdateInventory(items []models.InventoryItem) error
+	UpdateInventory(item models.InventoryItem) error
 	DeleteInventoryItem(id string) error
 }
 
@@ -63,20 +63,25 @@ func (d *InventoryDalImpl) PostInventoryItem(newItem models.InventoryItem) error
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	tx, err := d.db.Begin()
-	if err != nil {
-		return fmt.Errorf("couldn't post item:%w", err)
-	}
+	// tx, err := d.db.Begin()
+	// if err != nil {
+	// 	return fmt.Errorf("couldn't post item:%w", err)
+	// }
 	// defer tx.Rollback()
 
 	query := `INSERT INTO inventory(ingr_id,name,quantity,unit) VALUES($1,$2,$3,$4)`
-	_, err = d.db.Exec(query, newItem.IngredientID, newItem.Name, newItem.Quantity, newItem.Unit)
+	_, err := d.db.Exec(query, newItem.IngredientID, newItem.Name, newItem.Quantity, newItem.Unit)
 	if err != nil {
-		tx.Rollback()
 		return fmt.Errorf("couldn't insert:%w", err)
 	}
 
-	return tx.Commit()
+	_, err = d.db.Exec(`INSERT INTO inventory_transaction(ingr_id, quantity_changed) VALUES ($1,$2,$3)`,
+		newItem.IngredientID, newItem.Quantity)
+	if err != nil {
+		return fmt.Errorf("couldn't insert details in inventory_transaction:%w", err)
+	}
+
+	return nil
 }
 
 func (d *InventoryDalImpl) GetInventoryItem(id string) (models.InventoryItem, error) {
@@ -108,7 +113,7 @@ func (d *InventoryDalImpl) GetInventoryItem(id string) (models.InventoryItem, er
 }
 
 // gets ready items and just writes them ot JSON file
-func (d *InventoryDalImpl) UpdateInventory(items []models.InventoryItem) error {
+func (d *InventoryDalImpl) UpdateInventory(item models.InventoryItem) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
@@ -118,13 +123,29 @@ func (d *InventoryDalImpl) UpdateInventory(items []models.InventoryItem) error {
 	}
 	// defer tx.Rollback()
 
-	for _, item := range items {
-		err = d.updateOneItemTx(tx, item)
-		if err != nil {
-			tx.Rollback()
-			return fmt.Errorf("could'nt update inventory item with id=%s:%w", item.IngredientID, err)
-		}
+	// for _, item := range items {
+
+	var oldItemQuantity float64
+	err = tx.QueryRow(`SELECT quantity FROM inventory WHERE ingr_id=$1`, item.IngredientID).Scan(&oldItemQuantity)
+	if err != nil {
+		tx.Rollback()
+		return fmt.Errorf("could'nt get inventory item with id=%s:%w", item.IngredientID, err)
 	}
+
+	err = d.updateOneItemTx(tx, item)
+	if err != nil {
+		tx.Rollback()
+		return fmt.Errorf("could'nt update inventory item with id=%s:%w", item.IngredientID, err)
+	}
+
+	changed_qnt := oldItemQuantity - item.Quantity
+
+	_, err = tx.Exec(`UPDATE inventory_transaction SET quantity_changed=$1 WHERE ingr_id=$2`, changed_qnt, item.IngredientID)
+	if err != nil {
+		tx.Rollback()
+		return fmt.Errorf("could'nt update inventory_transaction table for item with id=%s:%w", item.IngredientID, err)
+	}
+	//}
 
 	return tx.Commit()
 }
