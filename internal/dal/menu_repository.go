@@ -167,26 +167,16 @@ func (m *MenuDalImpl) UpdateMenuItem(newItem models.MenuItem) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	log.Print("started updating item")
-
 	tx, err := m.db.Begin()
 	if err != nil {
 		return fmt.Errorf("could'nt update menu item:%w", err)
-	}
-
-	// getting info about old item
-	oldItem := &models.MenuItem{}
-	rw := tx.QueryRow(`SELECT price FROM menu_items WHERE item_id=$1`, newItem.ID)
-	if err = rw.Scan(&oldItem.Price); err != nil {
-		tx.Rollback()
-		return fmt.Errorf("couldn't scan price of item:%w", err)
 	}
 
 	query := `UPDATE menu_items SET name=$1, price=$2, description=$3 WHERE item_id=$4`
 
 	// first updatign existing
 	_, err = tx.Exec(query, newItem.Name, newItem.Price, newItem.Description, newItem.ID)
-	log.Print("executed query")
+
 	if err != nil {
 		tx.Rollback()
 		return err
@@ -198,9 +188,16 @@ func (m *MenuDalImpl) UpdateMenuItem(newItem models.MenuItem) error {
 	// 	return fmt.Errorf("couldn't get old item fields to compare with new ones:%w", err)
 	// }
 
+	// getting info about old item
+	oldItem := &models.MenuItem{}
+	rw := tx.QueryRow(`SELECT price FROM menu_items WHERE item_id=$1`, newItem.ID)
+	if err = rw.Scan(&oldItem.Price); err != nil {
+		tx.Rollback()
+		return fmt.Errorf("couldn't scan price of item:%w", err)
+	}
+
 	oldPrice := oldItem.Price
 	if newItem.Price != oldPrice {
-		log.Print("prices are different")
 		_, err := tx.Exec(`DELETE FROM price_history WHERE item_id=$1`, newItem.ID)
 		if err != nil {
 			tx.Rollback()
@@ -218,7 +215,7 @@ func (m *MenuDalImpl) UpdateMenuItem(newItem models.MenuItem) error {
 
 	// deleting ingridients
 	_, err = tx.Exec(`DELETE FROM menu_item_ingredients WHERE item_id=$1`, newItem.ID)
-	log.Print("deleted item_INGRS")
+
 	if err != nil {
 		tx.Rollback()
 		return err
@@ -246,6 +243,9 @@ func (m *MenuDalImpl) DeleteMenuItem(id string) error {
 	query := `DELETE FROM menu_items WHERE item_id=$1`
 
 	_, err := m.db.Exec(query, id)
+	if err != nil {
+		return fmt.Errorf("couldn't delete menu_item with id=%s:%w", id, err)
+	}
 
-	return err
+	return nil
 }

@@ -2,24 +2,22 @@ package main
 
 import (
 	"hot-coffee/cmd/cli"
-	"hot-coffee/internal/configs"
+	config "hot-coffee/internal/configs"
 	"hot-coffee/internal/dal"
 	"hot-coffee/internal/handler"
 	"hot-coffee/internal/router"
 	"hot-coffee/internal/service"
+	"hot-coffee/internal/storage"
 	"log"
 	"log/slog"
 	"net/http"
 	"os"
-
-	_ "github.com/lib/pq"
 )
 
 func main() {
+	cfg := config.NewConfigsDB()
 
-	cfg := configs.NewConfigsDB()
-
-	db, err := cfg.ConnectDB()
+	db, err := storage.ConnectDB(cfg)
 	if err != nil {
 		log.Fatal(err)
 	}

@@ -26,47 +26,6 @@ type OrderDal interface {
 	CloseOrder(id string) error
 }
 
-func (d *OrderDalImpl) PostOrder(order models.Order) error {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-
-	tx, err := d.db.Begin()
-	if err != nil {
-		return fmt.Errorf("couldn't post new order:%w", err)
-	}
-
-	var total_price float64
-	for _, item := range order.Items {
-		total_price += item.Price * float64(item.Quantity)
-	}
-
-	_, err = tx.Exec(`INSERT INTO orders(order_id,status,customer_name,created_at,total_price)
-	VALUES ($1,$2,$3,$4,$5)`, order.ID, order.Status, order.CustomerName, order.CreatedAt, total_price)
-	if err != nil {
-		tx.Rollback()
-		return fmt.Errorf("culdn't insert new order into table:%w", err)
-	}
-
-	for _, item := range order.Items {
-		_, err = tx.Exec(`INSERT INTO order_items(order_id, item_id, quantity, price) 
-		VALUES($1,$2,$3,$4)`, order.ID, item.ProductID, item.Quantity, item.Price)
-		if err != nil {
-			tx.Rollback()
-			return fmt.Errorf("couldn't insert order item details, item_id=%s :%w", item.ProductID, err)
-		}
-	}
-
-	tm := time.Now()
-	_, err = tx.Exec(`INSERT INTO order_status_history(order_id, status, updatetd_at) 
-	VALUES($1,$2,$3)`, order.ID, order.Status, tm)
-	if err != nil {
-		tx.Rollback()
-		return fmt.Errorf("couldn't insert data into order_status_history:%w", err)
-	}
-
-	return nil
-}
-
 func (d *OrderDalImpl) GetOrders() ([]models.Order, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -112,6 +71,56 @@ func (d *OrderDalImpl) GetOrdersUnlocked() ([]models.Order, error) {
 	return orders, nil
 }
 
+func (d *OrderDalImpl) PostOrder(order models.Order) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	tx, err := d.db.Begin()
+	if err != nil {
+		return fmt.Errorf("couldn't post new order:%w", err)
+	}
+
+	var total_price float64
+	for _, item := range order.Items {
+		total_price += item.Price * float64(item.Quantity)
+	}
+
+	_, err = tx.Exec(`INSERT INTO orders(order_id,status,customer_name,created_at,total_price)
+	VALUES ($1,$2,$3,$4,$5)`, order.ID, order.Status, order.CustomerName, order.CreatedAt, total_price)
+	if err != nil {
+		tx.Rollback()
+		return fmt.Errorf("culdn't insert new order into table:%w", err)
+	}
+
+	for _, item := range order.Items {
+		_, err = tx.Exec(`INSERT INTO order_items(order_id, item_id, quantity, price) 
+		VALUES($1,$2,$3,$4)`, order.ID, item.ProductID, item.Quantity, item.Price*float64(item.Quantity))
+		if err != nil {
+			tx.Rollback()
+			return fmt.Errorf("couldn't insert order item details, item_id=%s :%w", item.ProductID, err)
+		}
+	}
+
+	// var orderExists bool
+	// err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM orders WHERE order_id = $1)`, order.ID).Scan(&orderExists)
+	// if err != nil {
+	// 	return fmt.Errorf("error checking if order exists: %w", err)
+	// }
+	// if !orderExists {
+	// 	return fmt.Errorf("order_id %s does not exist in orders table", order.ID)
+	// }
+
+	tm := time.Now()
+	_, err = tx.Exec(`INSERT INTO order_status_history(order_id, status, updated_at)
+	VALUES($1,$2,$3)`, order.ID, order.Status, tm)
+	if err != nil {
+		tx.Rollback()
+		return fmt.Errorf("couldn't insert data into order_status_history:%w", err)
+	}
+
+	return tx.Commit()
+}
+
 func (d *OrderDalImpl) GetOrder(id string) (models.Order, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -133,7 +142,7 @@ func (d *OrderDalImpl) GetOrder(id string) (models.Order, error) {
 
 	for rows.Next() {
 		item := &models.OrderItem{}
-		if err = rw.Scan(&item.ProductID, &item.Quantity, &item.Price); err != nil {
+		if err = rows.Scan(&item.ProductID, &item.Quantity, &item.Price); err != nil {
 			return *order, fmt.Errorf("couldn't scan order with id=%s:%w", order.ID, err)
 		}
 		order.Items = append(order.Items, *item)
@@ -146,56 +155,60 @@ func (d *OrderDalImpl) UpdateOrders(orders []models.Order) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	// // make json format
-	// data, err := json.MarshalIndent(orders, "", " ")
-	// if err != nil {
-	// 	return fmt.Errorf("couldn't marshal orders: %w", ErrInternalError)
-	// }
+	tx, err := d.db.Begin()
+	if err != nil {
+		return fmt.Errorf("couldn't update order:%w", err)
+	}
 
-	// // write
-	// err = os.WriteFile(d.jsonPath, data, 0o644)
-	// if err != nil {
-	// 	return fmt.Errorf("couldn't write to orders.json: %w", ErrInternalError)
-	// }
+	for _, order := range orders {
+		err = d.updateOrder(tx, order)
+		if err != nil {
+			return err
+		}
+	}
 
+	return tx.Commit()
+}
+
+func (d *OrderDalImpl) updateOrder(tx *sql.Tx, order models.Order) error {
+	var total_price float64
+	for _, item := range order.Items {
+		total_price += item.Price
+	}
+
+	_, err := tx.Exec(`UPDATE orders SET customer_name=$1, total_price=$2 WHERE order_id=$3`,
+		order.CustomerName, total_price, order.ID)
+	if err != nil {
+		tx.Rollback()
+		return fmt.Errorf("couldn't update order with id=%s : %w", order.ID, err)
+	}
+
+	_, err = tx.Exec(`DELETE FROM order_items WHERE order_id=$1`, order.ID)
+	if err != nil {
+		tx.Rollback()
+		return fmt.Errorf("couldn't update order_items for order with id=%s : %w", order.ID, err)
+	}
+
+	for _, item := range order.Items {
+		_, err = tx.Exec(`INSERT INTO order_items(order_id, item_id, quantity, price) 
+			VALUES($1,$2,$3,$4)`,
+			order.ID, item.ProductID, item.Quantity, item.Price*float64(item.Quantity))
+		if err != nil {
+			tx.Rollback()
+			return fmt.Errorf("couldn't insert order item details for order_id=%s, item_id=%s :%w", order.ID, item.ProductID, err)
+		}
+	}
 	return nil
 }
 
 func (d *OrderDalImpl) DeleteOrder(id string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	// orders, err := d.GetOrdersUnlocked()
-	// if err != nil {
-	// 	return err
-	// }
 
-	// found := false
-
-	// var neworders []models.Order
-
-	// for _, order := range orders {
-	// 	if order.ID != id {
-	// 		neworders = append(neworders, order)
-	// 	} else {
-	// 		found = true
-	// 	}
-	// }
-
-	// if !found {
-	// 	return fmt.Errorf("order wasn't found in orders.json: %w", ErrOrderNotFound)
-	// }
-
-	// // write back
-	// data, err := json.MarshalIndent(neworders, "", " ")
-	// if err != nil {
-	// 	return fmt.Errorf("couldn't marshal orders: %w", ErrInternalError)
-	// }
-
-	// // write
-	// err = os.WriteFile(d.jsonPath, data, 0o644)
-	// if err != nil {
-	// 	return fmt.Errorf("couldn't write to orders.json: %w", ErrInternalError)
-	// }
+	_, err := d.db.Exec(`DELETE FROM orders WHERE order_id=$1`, id)
+	if err != nil {
+		return fmt.Errorf("couldn't delete order with id=%s:%w", id, err)
+	}
 
 	return nil
 }
@@ -203,45 +216,37 @@ func (d *OrderDalImpl) DeleteOrder(id string) error {
 func (d *OrderDalImpl) CloseOrder(id string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	// orders, err := d.GetOrdersUnlocked()
+
+	tx, err := d.db.Begin()
+	if err != nil {
+		return fmt.Errorf("coudln't close order:%w", err)
+	}
+
+	close := "closed"
+	_, err = tx.Exec(`UPDATE orders SET status=$1 WHERE order_id=$2`, close, id)
+	if err != nil {
+		tx.Rollback()
+		return fmt.Errorf("coudln't update order status:%w", err)
+	}
+
+	// _, err = tx.Exec(`DELETE FROM order_status_history WHERE order_id=$1`, id)
 	// if err != nil {
-	// 	return err
+	// 	return fmt.Errorf("coudln't close order with id=%s:%w", id, err)
 	// }
 
-	// found := false
+	var orderExists bool
+	err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM orders WHERE order_id = $1)`, id).Scan(&orderExists)
+	if err != nil {
+		return fmt.Errorf("error checking if order exists: %w", err)
+	}
+	if !orderExists {
+		return fmt.Errorf("order_id %s does not exist in orders table", id)
+	}
 
-	// var neworders []models.Order
+	_, err = tx.Exec(`INSERT INTO order_status_history(order_id, status) VALUES($1,$2)`, id, close)
+	if err != nil {
+		return fmt.Errorf("coudln't close order with id=%s:%w", id, err)
+	}
 
-	// for _, order := range orders {
-	// 	if order.ID != id {
-	// 		neworders = append(neworders, order)
-	// 	} else {
-	// 		if order.Status != "closed" {
-	// 			order.Status = "closed"
-	// 		} else {
-	// 			return fmt.Errorf("order already closed: %w", ErrInvalidRequest)
-	// 		}
-	// 		neworders = append(neworders, order)
-	// 		found = true
-	// 	}
-	// }
-
-	// if !found {
-	// 	return fmt.Errorf("order wasn't found in orders.json: %w", ErrOrderNotFound)
-	// }
-
-	// // return d.UpdateOrders(neworders)
-	// // write back
-	// data, err := json.MarshalIndent(neworders, "", " ")
-	// if err != nil {
-	// 	return fmt.Errorf("couldn't marshal orders: %w", ErrInternalError)
-	// }
-
-	// // write
-	// err = os.WriteFile(d.jsonPath, data, 0o644)
-	// if err != nil {
-	// 	return fmt.Errorf("couldn't write to orders.json: %w", ErrInternalError)
-	// }
-
-	return nil
+	return tx.Commit()
 }
