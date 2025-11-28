@@ -123,8 +123,6 @@ func (d *InventoryDalImpl) UpdateInventory(item models.InventoryItem) error {
 	}
 	// defer tx.Rollback()
 
-	// for _, item := range items {
-
 	var oldItemQuantity float64
 	err = tx.QueryRow(`SELECT quantity FROM inventory WHERE ingr_id=$1`, item.IngredientID).Scan(&oldItemQuantity)
 	if err != nil {
@@ -132,7 +130,8 @@ func (d *InventoryDalImpl) UpdateInventory(item models.InventoryItem) error {
 		return fmt.Errorf("could'nt get inventory item with id=%s:%w", item.IngredientID, err)
 	}
 
-	err = d.updateOneItemTx(tx, item)
+	_, err = tx.Exec(`UPDATE inventory SET name=$1, quantity=$2, unit=$3 WHERE ingr_id=$4`,
+		item.Name, item.Quantity, item.Unit, item.IngredientID)
 	if err != nil {
 		tx.Rollback()
 		return fmt.Errorf("could'nt update inventory item with id=%s:%w", item.IngredientID, err)
@@ -145,16 +144,8 @@ func (d *InventoryDalImpl) UpdateInventory(item models.InventoryItem) error {
 		tx.Rollback()
 		return fmt.Errorf("could'nt update inventory_transaction table for item with id=%s:%w", item.IngredientID, err)
 	}
-	//}
 
 	return tx.Commit()
-}
-
-func (d *InventoryDalImpl) updateOneItemTx(tx *sql.Tx, item models.InventoryItem) error {
-	_, err := tx.Exec(`UPDATE inventory SET name=$1, quantity=$2, unit=$3 WHERE ingr_id=$4`,
-		item.Name, item.Quantity, item.Unit, item.IngredientID)
-
-	return err
 }
 
 func (d *InventoryDalImpl) DeleteInventoryItem(id string) error {

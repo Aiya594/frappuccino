@@ -3,12 +3,11 @@ package service
 import (
 	"errors"
 	"fmt"
+	"hot-coffee/internal/dal"
+	"hot-coffee/models"
 	"strconv"
 	"strings"
 	"time"
-
-	"hot-coffee/internal/dal"
-	"hot-coffee/models"
 )
 
 var (
@@ -164,21 +163,26 @@ func (s *OrderServiceImpl) PostOrder(order models.Order) (models.Order, error) {
 
 	// inventory substractions
 	var updatedInventory []models.InventoryItem
-	for _, invItem := range inventory {
+	for i, invItem := range inventory {
 		if qnt, exists := needs[invItem.IngredientID]; exists {
-			invItem.Quantity -= qnt
-			updatedInventory = append(updatedInventory, invItem)
-		} else {
-			updatedInventory = append(updatedInventory, invItem)
+			inventory[i].Quantity -= qnt
+			updatedInventory = append(updatedInventory, inventory[i])
+			_, err = s.inventory.UpdateInventoryItem(inventory[i].IngredientID, inventory[i])
+			if err != nil {
+				return order, err
+			}
 		}
+		// else {
+		// 	updatedInventory = append(updatedInventory, invItem)
+		// }
 	}
 
 	// save updated inventory
-	for _, updItem := range updatedInventory {
-		if _, err := s.inventory.UpdateInventoryItem(updItem.IngredientID, updItem); err != nil {
-			return order, err
-		}
-	}
+	// for _, updItem := range updatedInventory {
+	// 	if _, err := s.inventory.UpdateInventoryItem(updItem.IngredientID, updItem); err != nil {
+	// 		return order, err
+	// 	}
+	// }
 
 	err = s.orderDal.PostOrder(order)
 	if err != nil {
@@ -343,16 +347,21 @@ func (s *OrderServiceImpl) UpdateOrder(id string, neworder models.Order) (models
 		if qnt, exists := needs[invItem.IngredientID]; exists {
 			inventory[i].Quantity -= qnt
 			updatedInventory = append(updatedInventory, inventory[i])
-		} else {
-			updatedInventory = append(updatedInventory, inventory[i])
+			_, err = s.inventory.UpdateInventoryItem(inventory[i].IngredientID, inventory[i])
+			if err != nil {
+				return neworder, err
+			}
 		}
+		// else {
+		// 	updatedInventory = append(updatedInventory, inventory[i])
+		// }
 	}
 
 	// save updated inventory
-	err = s.inventory.UpdateInventoryAll(updatedInventory)
-	if err != nil {
-		return neworder, err
-	}
+	// err = s.inventory.UpdateInventoryAll(updatedInventory)
+	// if err != nil {
+	// 	return neworder, err
+	// }
 
 	// write updated
 	orders[old] = neworder

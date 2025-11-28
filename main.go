@@ -27,7 +27,7 @@ func main() {
 
 	menuDal := dal.NewMenuDal(db)
 	inventDal := dal.NewInventoryDal(db)
-	orderDal := dal.NewOrderDal(db)
+	orderDal := dal.NewOrderDal(db, menuDal)
 
 	// 3 service implementations
 	inventService := service.NewInventoryService(inventDal)

@@ -9,12 +9,13 @@ import (
 )
 
 type OrderDalImpl struct {
-	db *sql.DB
-	mu sync.Mutex
+	db   *sql.DB
+	mu   sync.Mutex
+	menu MenuDal
 }
 
-func NewOrderDal(db *sql.DB) *OrderDalImpl {
-	return &OrderDalImpl{db: db}
+func NewOrderDal(db *sql.DB, menu MenuDal) *OrderDalImpl {
+	return &OrderDalImpl{db: db, menu: menu}
 }
 
 type OrderDal interface {
@@ -52,7 +53,7 @@ func (d *OrderDalImpl) GetOrdersUnlocked() ([]models.Order, error) {
 			return nil, fmt.Errorf("couldn't scan order:%w", err)
 		}
 
-		rw, err := d.db.Query(`SELECT item_id, quantity,price FROM order_items WHERE order_id=$1`, order.ID)
+		rw, err := d.db.Query(`SELECT item_id, quantity FROM order_items WHERE order_id=$1`, order.ID)
 		if err != nil {
 			return nil, fmt.Errorf("error retrieving data:%w ", err)
 		}
@@ -60,9 +61,10 @@ func (d *OrderDalImpl) GetOrdersUnlocked() ([]models.Order, error) {
 
 		for rw.Next() {
 			item := &models.OrderItem{}
-			if err = rw.Scan(&item.ProductID, &item.Quantity, &item.Price); err != nil {
+			if err = rw.Scan(&item.ProductID, &item.Quantity); err != nil {
 				return nil, fmt.Errorf("couldn't scan order with id=%s:%w", order.ID, err)
 			}
+			// price, err := d.getPriceFromMenu()
 			order.Items = append(order.Items, *item)
 		}
 		orders = append(orders, *order)
@@ -82,7 +84,11 @@ func (d *OrderDalImpl) PostOrder(order models.Order) error {
 
 	var total_price float64
 	for _, item := range order.Items {
-		total_price += item.Price * float64(item.Quantity)
+		price, err := d.getPriceFromMenu(item)
+		if err != nil {
+			return fmt.Errorf("couldn't get the price for menu item to calculate total_price:%w", err)
+		}
+		total_price += price * float64(item.Quantity)
 	}
 
 	_, err = tx.Exec(`INSERT INTO orders(order_id,status,customer_name,created_at,total_price)
@@ -93,8 +99,12 @@ func (d *OrderDalImpl) PostOrder(order models.Order) error {
 	}
 
 	for _, item := range order.Items {
-		_, err = tx.Exec(`INSERT INTO order_items(order_id, item_id, quantity, price) 
-		VALUES($1,$2,$3,$4)`, order.ID, item.ProductID, item.Quantity, item.Price*float64(item.Quantity))
+		price, err := d.getPriceFromMenu(item)
+		if err != nil {
+			return fmt.Errorf("couldn't get the price for menu item:%w", err)
+		}
+		_, err = tx.Exec(`INSERT INTO order_items(order_id, item_id, quantity,price) 
+		VALUES($1,$2,$3,$4)`, order.ID, item.ProductID, item.Quantity, price*float64(item.Quantity))
 		if err != nil {
 			tx.Rollback()
 			return fmt.Errorf("couldn't insert order item details, item_id=%s :%w", item.ProductID, err)
@@ -131,7 +141,7 @@ func (d *OrderDalImpl) GetOrder(id string) (models.Order, error) {
 		return *order, fmt.Errorf("couldn't scan order:%w", err)
 	}
 
-	rows, err := d.db.Query(`SELECT item_id, quantity,price FROM order_items WHERE order_id=$1`, order.ID)
+	rows, err := d.db.Query(`SELECT item_id, quantity FROM order_items WHERE order_id=$1`, order.ID)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return *order, fmt.Errorf("no data:%w", err)
@@ -142,7 +152,7 @@ func (d *OrderDalImpl) GetOrder(id string) (models.Order, error) {
 
 	for rows.Next() {
 		item := &models.OrderItem{}
-		if err = rows.Scan(&item.ProductID, &item.Quantity, &item.Price); err != nil {
+		if err = rows.Scan(&item.ProductID, &item.Quantity); err != nil {
 			return *order, fmt.Errorf("couldn't scan order with id=%s:%w", order.ID, err)
 		}
 		order.Items = append(order.Items, *item)
@@ -173,7 +183,11 @@ func (d *OrderDalImpl) UpdateOrders(orders []models.Order) error {
 func (d *OrderDalImpl) updateOrder(tx *sql.Tx, order models.Order) error {
 	var total_price float64
 	for _, item := range order.Items {
-		total_price += item.Price
+		price, err := d.getPriceFromMenu(item)
+		if err != nil {
+			return fmt.Errorf("couldn't get the price for menu item")
+		}
+		total_price += price
 	}
 
 	_, err := tx.Exec(`UPDATE orders SET customer_name=$1, total_price=$2 WHERE order_id=$3`,
@@ -190,9 +204,13 @@ func (d *OrderDalImpl) updateOrder(tx *sql.Tx, order models.Order) error {
 	}
 
 	for _, item := range order.Items {
+		price, err := d.getPriceFromMenu(item)
+		if err != nil {
+			return fmt.Errorf("couldn't get the price for menu item")
+		}
 		_, err = tx.Exec(`INSERT INTO order_items(order_id, item_id, quantity, price) 
 			VALUES($1,$2,$3,$4)`,
-			order.ID, item.ProductID, item.Quantity, item.Price*float64(item.Quantity))
+			order.ID, item.ProductID, item.Quantity, price*float64(item.Quantity))
 		if err != nil {
 			tx.Rollback()
 			return fmt.Errorf("couldn't insert order item details for order_id=%s, item_id=%s :%w", order.ID, item.ProductID, err)
@@ -249,4 +267,21 @@ func (d *OrderDalImpl) CloseOrder(id string) error {
 	}
 
 	return tx.Commit()
+}
+
+func (d *OrderDalImpl) getPriceFromMenu(orderItem models.OrderItem) (float64, error) {
+	var price float64
+
+	menu, err := d.menu.GetMenuUnLocked()
+	if err != nil {
+		return price, err
+	}
+
+	menuItems := make(map[string]float64)
+	for _, item := range menu {
+		menuItems[item.ID] = item.Price
+	}
+
+	price = menuItems[orderItem.ProductID]
+	return price, nil
 }

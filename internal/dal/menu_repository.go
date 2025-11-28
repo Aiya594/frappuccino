@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"fmt"
 	"hot-coffee/models"
-	"log"
 	"sync"
 	"time"
 )
@@ -24,6 +23,7 @@ type MenuDal interface {
 	DeleteMenuItem(id string) error
 	GetMenuItem(id string) (models.MenuItem, error)
 	UpdateMenuItem(newItem models.MenuItem) error
+	GetMenuUnLocked() ([]models.MenuItem, error)
 }
 
 // Retrieve all menu items.
@@ -111,7 +111,7 @@ func (m *MenuDalImpl) PostMenuItem(item models.MenuItem) error {
 		_, err = tx.Exec(qr, ingr.IngredientID, item.ID, ingr.Quantity)
 		if err != nil {
 			tx.Rollback()
-			return fmt.Errorf("couldn't insert:%w", err)
+			return fmt.Errorf("couldn't insert, probably ingredient with id=%s does not exist:%w", ingr.IngredientID, err)
 		}
 	}
 
@@ -223,12 +223,11 @@ func (m *MenuDalImpl) UpdateMenuItem(newItem models.MenuItem) error {
 
 	// then inserting updated
 	qr := `INSERT INTO menu_item_ingredients(item_id, ingr_id, quantity) VALUES ($1, $2, $3)`
-	log.Print("INSERTED NEW ITEM INGRS")
 	for _, ingr := range newItem.Ingredients {
 		_, err = tx.Exec(qr, newItem.ID, ingr.IngredientID, ingr.Quantity)
 		if err != nil {
 			tx.Rollback()
-			return err
+			return fmt.Errorf("couldn't insert, probably ingredient with id=%s does not exist:%w", ingr.IngredientID, err)
 		}
 	}
 
