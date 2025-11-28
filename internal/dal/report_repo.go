@@ -1,0 +1,62 @@
+package dal
+
+import (
+	"database/sql"
+	"fmt"
+	"sync"
+	"time"
+)
+
+type ReportDalImpl struct {
+	db *sql.DB
+	mu sync.Mutex
+}
+
+func NewReportDal(db *sql.DB) *ReportDalImpl {
+	return &ReportDalImpl{db: db}
+}
+
+type IReportDal interface {
+	ListOrderedItems(start, end *time.Time) (map[string]float64, error)
+}
+
+func (r *ReportDalImpl) ListOrderedItems(start, end *time.Time) (map[string]float64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	var rows *sql.Rows
+
+	rows, err := r.db.Query(`SELECT mi.name, sum(quantity) from order_items oi
+	JOIN menu_items mi ON mi.item_id=oi.item_id
+	JOIN orders o ON o.order_id=oi.order_id
+	GROUP BY oi.item_id`)
+
+	if start != nil && end != nil {
+		rows, err = r.db.Query(`SELECT mi.name, sum(quantity) from order_items oi
+		JOIN menu_items mi ON mi.item_id=oi.item_id
+		JOIN orders o ON o.order_id=oi.order_id
+		WHERE o.created_at BETWEEN $1 AND $2
+		GROUP BY oi.item_id`, start, end)
+	}
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, fmt.Errorf("no data:%w", err)
+		}
+		return nil, fmt.Errorf("couldn't get data:%w", err)
+	}
+	defer rows.Close()
+
+	ordered_items := make(map[string]float64)
+
+	for rows.Next() {
+		var name string
+		var qnt float64
+		err = rows.Scan(&name, &qnt)
+		if err != nil {
+			return nil, fmt.Errorf("couldn't scan details:%w", err)
+		}
+		ordered_items[name] = qnt
+	}
+
+	return ordered_items, nil
+}

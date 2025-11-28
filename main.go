@@ -29,13 +29,15 @@ func main() {
 	inventDal := dal.NewInventoryDal(db)
 	orderDal := dal.NewOrderDal(db, menuDal)
 
+	reportDal := dal.NewReportDal(db)
+
 	// 3 service implementations
 	inventService := service.NewInventoryService(inventDal)
 	menuService := service.NewMenuServiceImpl(menuDal)
 	orderService := service.NewOrderServiceImpl(orderDal, menuService, inventService)
 
-	// aggregation service implementations
-	aggregationService := service.NewAggregationSvc(orderService, menuService)
+	// report service implementations
+	reportService := service.NewReportSvc(reportDal, orderService, menuService)
 
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 
@@ -45,7 +47,7 @@ func main() {
 	menuHandler := handler.NewMenu(menuService, logger)
 
 	// aggregation handler
-	aggregationHandler := handler.NewAggregation(aggregationService, logger)
+	aggregationHandler := handler.NewReport(reportService, logger)
 
 	mux := router.Router(*menuHandler, *inventoryHandler, *orderHandler, *aggregationHandler)
 

@@ -36,7 +36,8 @@ func getCode(err error) int {
 		errors.Is(err, service.ErrItemPrice) ||
 		errors.Is(err, service.ErrNegativeValue) ||
 		errors.Is(err, service.ErrNegativeOrder) ||
-		errors.Is(err, dal.ErrInvalidRequest) {
+		errors.Is(err, dal.ErrInvalidRequest) ||
+		errors.Is(err, service.ErrInvalidDate) {
 		return http.StatusBadRequest
 	}
 

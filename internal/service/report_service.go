@@ -1,30 +1,68 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 	"sort"
+	"strings"
+	"time"
 
+	"hot-coffee/internal/dal"
 	"hot-coffee/models"
 )
 
-type AggregationSvc interface {
+type IReportSvc interface {
+	ListOrderedItems(start, end string) (map[string]float64, error)
 	GetTotalSales() (float64, error)
 	GetPopularItems() ([]models.PopItem, error)
 }
 
-type AggregationSvcImpl struct {
-	order OrderService
-	menu  MenuService
+type ReportSvcImpl struct {
+	reportDal dal.IReportDal
+	order     OrderService
+	menu      MenuService
 }
 
-func NewAggregationSvc(order OrderService, menu MenuService) *AggregationSvcImpl {
-	return &AggregationSvcImpl{
-		order: order,
-		menu:  menu,
+func NewReportSvc(reportDal dal.IReportDal, order OrderService, menu MenuService) *ReportSvcImpl {
+	return &ReportSvcImpl{
+		reportDal: reportDal,
+		order:     order,
+		menu:      menu,
 	}
 }
 
-func (s *AggregationSvcImpl) GetTotalSales() (float64, error) {
+var ErrInvalidDate = errors.New("invalid date format")
+
+func (s *ReportSvcImpl) ListOrderedItems(start, end string) (map[string]float64, error) {
+	var startDate, endDate *time.Time
+
+	start = strings.TrimSpace(start)
+	end = strings.TrimSpace(end)
+	if start == "" && end == "" {
+		startDate = nil
+		endDate = nil
+	}
+	layout := "2006-01-02"
+
+	t, err := time.Parse(layout, start)
+	if err != nil {
+		return nil, fmt.Errorf("invalid startDate format, expected YYYY-MM-DD:%w", err)
+	}
+	startDate = &t
+	t, err = time.Parse(layout, end)
+	if err != nil {
+		return nil, fmt.Errorf("invalid endDate format, expected YYYY-MM-DD:%w", err)
+	}
+	endDate = &t
+
+	if startDate.After(*endDate) {
+		return nil, fmt.Errorf("startDate cannot be after endDate:%w", ErrInvalidDate)
+	}
+
+	return s.reportDal.ListOrderedItems(startDate, endDate)
+}
+
+func (s *ReportSvcImpl) GetTotalSales() (float64, error) {
 	var total float64
 
 	menu, err := s.menu.GetMenu()
@@ -60,7 +98,7 @@ func (s *AggregationSvcImpl) GetTotalSales() (float64, error) {
 	return total, nil
 }
 
-func (s *AggregationSvcImpl) GetPopularItems() ([]models.PopItem, error) {
+func (s *ReportSvcImpl) GetPopularItems() ([]models.PopItem, error) {
 	var popItems []models.PopItem
 
 	orders, err := s.order.GetOrders()
