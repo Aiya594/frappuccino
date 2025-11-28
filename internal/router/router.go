@@ -5,7 +5,7 @@ import (
 	"net/http"
 )
 
-func Router(menu handler.MenuHandler, inventory handler.InventoryHandler, order handler.OrderHandler, aggregation handler.ReportHandler) http.Handler {
+func Router(menu handler.MenuHandler, inventory handler.InventoryHandler, order handler.OrderHandler, report handler.ReportHandler) http.Handler {
 	mux := http.NewServeMux()
 
 	// Orders routes
@@ -31,9 +31,9 @@ func Router(menu handler.MenuHandler, inventory handler.InventoryHandler, order 
 	mux.HandleFunc("DELETE /inventory/{id}", inventory.DeleteInventoryItem)
 
 	// Report routes
-	mux.HandleFunc("GET /reports/total-sales", aggregation.GetTotalSales)
-	mux.HandleFunc("GET /reports/popular-items", aggregation.GetPopularItems)
-	// mux.HandleFunc("GET /orders/numberOfOrderedItems?startDate={startDate}&endDate={endDate}", )
+	mux.HandleFunc("GET /reports/total-sales", report.GetTotalSales)
+	mux.HandleFunc("GET /reports/popular-items", report.GetPopularItems)
+	mux.HandleFunc("GET /orders/numberOfOrderedItems?startDate={startDate}&endDate={endDate}", report.ListOrderedItems)
 	// mux.HandleFunc("GET /reports/search")
 	// mux.HandleFunc("GET /reports/orderedItemsByPeriod?period={day|month}&month={month}")
 	// mux.HandleFunc("GET /inventory/getLeftOvers?sortBy={value}&page={page}&pageSize={pageSize}")
