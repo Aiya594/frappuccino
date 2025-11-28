@@ -33,7 +33,7 @@ func Router(menu handler.MenuHandler, inventory handler.InventoryHandler, order 
 	// Report routes
 	mux.HandleFunc("GET /reports/total-sales", report.GetTotalSales)
 	mux.HandleFunc("GET /reports/popular-items", report.GetPopularItems)
-	mux.HandleFunc("GET /orders/numberOfOrderedItems?startDate={startDate}&endDate={endDate}", report.ListOrderedItems)
+	mux.HandleFunc("GET /orders/numberOfOrderedItems", report.ListOrderedItems)
 	// mux.HandleFunc("GET /reports/search")
 	// mux.HandleFunc("GET /reports/orderedItemsByPeriod?period={day|month}&month={month}")
 	// mux.HandleFunc("GET /inventory/getLeftOvers?sortBy={value}&page={page}&pageSize={pageSize}")
