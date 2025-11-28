@@ -3,12 +3,11 @@ package service
 import (
 	"errors"
 	"fmt"
+	"hot-coffee/internal/dal"
+	"hot-coffee/models"
 	"sort"
 	"strings"
 	"time"
-
-	"hot-coffee/internal/dal"
-	"hot-coffee/models"
 )
 
 type IReportSvc interface {
@@ -35,29 +34,29 @@ var ErrInvalidDate = errors.New("invalid date format")
 
 func (s *ReportSvcImpl) ListOrderedItems(start, end string) (map[string]float64, error) {
 	var startDate, endDate *time.Time
-
+	layout := "2006-01-02"
 	start = strings.TrimSpace(start)
 	end = strings.TrimSpace(end)
-	if start == "" && end == "" {
-		startDate = nil
-		endDate = nil
-	}
-	layout := "2006-01-02"
 
-	t, err := time.Parse(layout, start)
-	if err != nil {
-		return nil, fmt.Errorf("invalid startDate format, expected YYYY-MM-DD:%w", err)
-	}
-	startDate = &t
-	t, err = time.Parse(layout, end)
-	if err != nil {
-		return nil, fmt.Errorf("invalid endDate format, expected YYYY-MM-DD:%w", err)
-	}
-	endDate = &t
+	if start != "" && end != "" {
+		t, err := time.Parse(layout, start)
+		if err != nil {
+			return nil, fmt.Errorf("invalid startDate format, expected YYYY-MM-DD:%w", ErrInvalidDate)
+		}
+		startDate = &t
+		t, err = time.Parse(layout, end)
+		if err != nil {
+			return nil, fmt.Errorf("invalid endDate format, expected YYYY-MM-DD:%w", ErrInvalidDate)
+		}
+		endDate = &t
 
-	if startDate.After(*endDate) {
-		return nil, fmt.Errorf("startDate cannot be after endDate:%w", ErrInvalidDate)
+		if startDate.After(*endDate) {
+			return nil, fmt.Errorf("startDate cannot be after endDate:%w", ErrInvalidDate)
+		}
 	}
+
+	startDate = nil
+	endDate = nil
 
 	return s.reportDal.ListOrderedItems(startDate, endDate)
 }

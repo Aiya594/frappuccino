@@ -1,11 +1,10 @@
 package handler
 
 import (
-	"log/slog"
-	"net/http"
-
 	"hot-coffee/internal/service"
 	"hot-coffee/models"
+	"log/slog"
+	"net/http"
 )
 
 func NewReport(reportSvc service.IReportSvc, logger *slog.Logger) *ReportHandler {
@@ -21,19 +20,18 @@ type ReportHandler struct {
 }
 
 func (h *ReportHandler) ListOrderedItems(w http.ResponseWriter, r *http.Request) {
-
 	start := r.URL.Query().Get("startDate")
 	end := r.URL.Query().Get("endDate")
 
 	ordered_items, err := h.reportSvc.ListOrderedItems(start, end)
 	if err != nil {
-		h.logger.Error("couldn't create a new order", "operation", "GET /orders/numberOfOrderedItems?startDate={startDate}&endDate={endDate}", "error", err)
-		errorResponse := models.Error{Message: "couldn't get list of ordered items" + err.Error()}
+		h.logger.Error("couldn't get list of ordered items", "operation", "GET /orders/numberOfOrderedItems", "error", err)
+		errorResponse := models.Error{Message: err.Error()}
 		writeJSON(w, getCode(err), errorResponse)
 		return
 	}
 
-	h.logger.Info("list of ordered item recieved", "operation", "GET /orders/numberOfOrderedItems?startDate={startDate}&endDate={endDate}")
+	h.logger.Info("list of ordered item recieved", "operation", "GET /orders/numberOfOrderedItems")
 	writeJSON(w, http.StatusOK, ordered_items)
 }
 

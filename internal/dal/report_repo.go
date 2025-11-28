@@ -29,14 +29,14 @@ func (r *ReportDalImpl) ListOrderedItems(start, end *time.Time) (map[string]floa
 	rows, err := r.db.Query(`SELECT mi.name, sum(quantity) from order_items oi
 	JOIN menu_items mi ON mi.item_id=oi.item_id
 	JOIN orders o ON o.order_id=oi.order_id
-	GROUP BY oi.item_id`)
+	GROUP BY oi.item_id, mi.name`)
 
 	if start != nil && end != nil {
 		rows, err = r.db.Query(`SELECT mi.name, sum(quantity) from order_items oi
 		JOIN menu_items mi ON mi.item_id=oi.item_id
 		JOIN orders o ON o.order_id=oi.order_id
 		WHERE o.created_at BETWEEN $1 AND $2
-		GROUP BY oi.item_id`, start, end)
+		GROUP BY oi.item_id, mi.name`, start, end)
 	}
 	if err != nil {
 		if err == sql.ErrNoRows {
