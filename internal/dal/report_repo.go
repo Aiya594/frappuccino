@@ -18,6 +18,7 @@ func NewReportDal(db *sql.DB) *ReportDalImpl {
 
 type IReportDal interface {
 	ListOrderedItems(start, end *time.Time) (map[string]float64, error)
+	GetTotalSales() (float64, error)
 }
 
 func (r *ReportDalImpl) ListOrderedItems(start, end *time.Time) (map[string]float64, error) {
@@ -59,4 +60,20 @@ func (r *ReportDalImpl) ListOrderedItems(start, end *time.Time) (map[string]floa
 	}
 
 	return ordered_items, nil
+}
+
+func (s *ReportDalImpl) GetTotalSales() (float64, error) {
+	var result float64 = 0
+	query := `SELECT SUM(oi.quantity * mi.price)
+	FROM orders o
+	JOIN order_items oi ON o.order_id = oi.order_id
+	JOIN menu_items mi ON oi.item_id = mi.item_id
+	WHERE o.status = 'closed'`
+
+	row := s.db.QueryRow(query)
+	if err := row.Scan(&result); err != nil {
+		return 0, err
+	}
+
+	return result, nil
 }

@@ -62,39 +62,39 @@ func (s *ReportSvcImpl) ListOrderedItems(start, end string) (map[string]float64,
 }
 
 func (s *ReportSvcImpl) GetTotalSales() (float64, error) {
-	var total float64
+	// var total float64
 
-	menu, err := s.menu.GetMenu()
-	if err != nil {
-		return total, err
-	}
+	// menu, err := s.menu.GetMenu()
+	// if err != nil {
+	// 	return total, err
+	// }
 
-	orders, err := s.order.GetOrders()
-	if err != nil {
-		return total, err
-	}
+	// orders, err := s.order.GetOrders()
+	// if err != nil {
+	// 	return total, err
+	// }
 
-	itemsOrder := make(map[string]int) // product_id -> quantity from orders
-	for _, order := range orders {
-		if order.Status == "closed" {
-			for _, item := range order.Items {
-				if _, exists := itemsOrder[item.ProductID]; exists {
-					itemsOrder[item.ProductID] += item.Quantity
-				} else {
-					itemsOrder[item.ProductID] = item.Quantity
-				}
-			}
-		}
-	}
+	// itemsOrder := make(map[string]int) // product_id -> quantity from orders
+	// for _, order := range orders {
+	// 	if order.Status == "closed" {
+	// 		for _, item := range order.Items {
+	// 			if _, exists := itemsOrder[item.ProductID]; exists {
+	// 				itemsOrder[item.ProductID] += item.Quantity
+	// 			} else {
+	// 				itemsOrder[item.ProductID] = item.Quantity
+	// 			}
+	// 		}
+	// 	}
+	// }
 
-	// if menuItem is in itemsOrder, then add item.Price * qnt(amount of this item in all orders)
-	for _, item := range menu {
-		if qnt, exists := itemsOrder[item.ID]; exists {
-			total += float64(qnt) * item.Price
-		}
-	}
+	// // if menuItem is in itemsOrder, then add item.Price * qnt(amount of this item in all orders)
+	// for _, item := range menu {
+	// 	if qnt, exists := itemsOrder[item.ID]; exists {
+	// 		total += float64(qnt) * item.Price
+	// 	}
+	// }
 
-	return total, nil
+	return s.reportDal.GetTotalSales()
 }
 
 func (s *ReportSvcImpl) GetPopularItems() ([]models.PopItem, error) {
