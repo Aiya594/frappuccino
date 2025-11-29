@@ -50,50 +50,19 @@ func (s *ReportSvcImpl) ListOrderedItems(start, end string) (map[string]float64,
 		}
 		endDate = &t
 
-		if startDate.After(*endDate) {
+		if startDate != nil && endDate != nil && endDate.Before(*startDate) {
 			return nil, fmt.Errorf("startDate cannot be after endDate:%w", ErrInvalidDate)
 		}
-	}
 
-	startDate = nil
-	endDate = nil
+	} else {
+		startDate = nil
+		endDate = nil
+	}
 
 	return s.reportDal.ListOrderedItems(startDate, endDate)
 }
 
 func (s *ReportSvcImpl) GetTotalSales() (float64, error) {
-	// var total float64
-
-	// menu, err := s.menu.GetMenu()
-	// if err != nil {
-	// 	return total, err
-	// }
-
-	// orders, err := s.order.GetOrders()
-	// if err != nil {
-	// 	return total, err
-	// }
-
-	// itemsOrder := make(map[string]int) // product_id -> quantity from orders
-	// for _, order := range orders {
-	// 	if order.Status == "closed" {
-	// 		for _, item := range order.Items {
-	// 			if _, exists := itemsOrder[item.ProductID]; exists {
-	// 				itemsOrder[item.ProductID] += item.Quantity
-	// 			} else {
-	// 				itemsOrder[item.ProductID] = item.Quantity
-	// 			}
-	// 		}
-	// 	}
-	// }
-
-	// // if menuItem is in itemsOrder, then add item.Price * qnt(amount of this item in all orders)
-	// for _, item := range menu {
-	// 	if qnt, exists := itemsOrder[item.ID]; exists {
-	// 		total += float64(qnt) * item.Price
-	// 	}
-	// }
-
 	return s.reportDal.GetTotalSales()
 }
 

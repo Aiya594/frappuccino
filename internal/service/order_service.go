@@ -172,17 +172,7 @@ func (s *OrderServiceImpl) PostOrder(order models.Order) (models.Order, error) {
 				return order, err
 			}
 		}
-		// else {
-		// 	updatedInventory = append(updatedInventory, invItem)
-		// }
 	}
-
-	// save updated inventory
-	// for _, updItem := range updatedInventory {
-	// 	if _, err := s.inventory.UpdateInventoryItem(updItem.IngredientID, updItem); err != nil {
-	// 		return order, err
-	// 	}
-	// }
 
 	err = s.orderDal.PostOrder(order)
 	if err != nil {
@@ -351,16 +341,7 @@ func (s *OrderServiceImpl) UpdateOrder(id string, neworder models.Order) (models
 				return neworder, err
 			}
 		}
-		// else {
-		// 	updatedInventory = append(updatedInventory, inventory[i])
-		// }
 	}
-
-	// save updated inventory
-	// err = s.inventory.UpdateInventoryAll(updatedInventory)
-	// if err != nil {
-	// 	return neworder, err
-	// }
 
 	// write updated
 	orders[old] = neworder
