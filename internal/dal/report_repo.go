@@ -3,6 +3,7 @@ package dal
 import (
 	"database/sql"
 	"fmt"
+	"hot-coffee/models"
 	"sync"
 	"time"
 )
@@ -19,6 +20,7 @@ func NewReportDal(db *sql.DB) *ReportDalImpl {
 type IReportDal interface {
 	ListOrderedItems(start, end *time.Time) (map[string]float64, error)
 	GetTotalSales() (float64, error)
+	GetPopularItems() ([]models.PopItem, error)
 }
 
 func (r *ReportDalImpl) ListOrderedItems(start, end *time.Time) (map[string]float64, error) {
@@ -78,4 +80,39 @@ func (s *ReportDalImpl) GetTotalSales() (float64, error) {
 	}
 
 	return result, nil
+}
+
+func (s *ReportDalImpl) GetPopularItems() ([]models.PopItem, error) {
+	pop_items := []models.PopItem{}
+
+	rows, err := s.db.Query(`SELECT 
+    mi.name,
+    SUM(oi.quantity) AS total_ordered
+FROM order_items oi
+JOIN menu_items mi ON mi.item_id = oi.item_id
+JOIN orders o ON o.order_id = oi.order_id
+WHERE o.status = 'closed'
+GROUP BY mi.item_id, mi.name
+ORDER BY total_ordered DESC;
+`)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, fmt.Errorf("no data:%w", err)
+		}
+		return nil, fmt.Errorf("error retrieving data:%w ", err)
+	}
+	defer rows.Close()
+
+	place := 1
+	for rows.Next() {
+		item := models.PopItem{}
+		if err := rows.Scan(&item.Name, &item.Quan); err != nil {
+			return nil, fmt.Errorf("couldn't scan :%w", err)
+		}
+		item.Place = place
+		place++
+		pop_items = append(pop_items, item)
+	}
+	return pop_items, nil
+
 }
