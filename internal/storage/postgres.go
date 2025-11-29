@@ -3,8 +3,9 @@ package storage
 import (
 	"database/sql"
 	"fmt"
-	config "hot-coffee/internal/configs"
 	"time"
+
+	config "frappuccino/internal/configs"
 
 	_ "github.com/lib/pq"
 )

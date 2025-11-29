@@ -4,9 +4,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"hot-coffee/models"
 	"sync"
 	"time"
+
+	"frappuccino/models"
 
 	"github.com/lib/pq"
 )

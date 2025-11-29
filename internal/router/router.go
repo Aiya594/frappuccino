@@ -1,8 +1,9 @@
 package router
 
 import (
-	"hot-coffee/internal/handler"
 	"net/http"
+
+	"frappuccino/internal/handler"
 )
 
 func Router(menu handler.MenuHandler, inventory handler.InventoryHandler, order handler.OrderHandler, report handler.ReportHandler) http.Handler {

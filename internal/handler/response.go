@@ -3,9 +3,10 @@ package handler
 import (
 	"encoding/json"
 	"errors"
-	"hot-coffee/internal/dal"
-	"hot-coffee/internal/service"
 	"net/http"
+
+	"frappuccino/internal/dal"
+	"frappuccino/internal/service"
 )
 
 func writeJSON(w http.ResponseWriter, statusCode int, v interface{}) {

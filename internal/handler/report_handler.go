@@ -1,10 +1,11 @@
 package handler
 
 import (
-	"hot-coffee/internal/service"
-	"hot-coffee/models"
 	"log/slog"
 	"net/http"
+
+	"frappuccino/internal/service"
+	"frappuccino/models"
 )
 
 func NewReport(reportSvc service.IReportSvc, logger *slog.Logger) *ReportHandler {

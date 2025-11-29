@@ -3,10 +3,11 @@ package service
 import (
 	"errors"
 	"fmt"
-	"hot-coffee/internal/dal"
-	"hot-coffee/models"
 	"strings"
 	"time"
+
+	"frappuccino/internal/dal"
+	"frappuccino/models"
 )
 
 type IReportSvc interface {
@@ -66,7 +67,6 @@ func (s *ReportSvcImpl) GetTotalSales() (float64, error) {
 }
 
 func (s *ReportSvcImpl) GetPopularItems() ([]models.PopItem, error) {
-
 	popItems, err := s.reportDal.GetPopularItems()
 	if err != nil {
 		return nil, err

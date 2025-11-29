@@ -3,8 +3,9 @@ package dal
 import (
 	"database/sql"
 	"fmt"
-	"hot-coffee/models"
 	"sync"
+
+	"frappuccino/models"
 )
 
 type InventoryDalImpl struct {

@@ -1,5 +1,5 @@
 1. DONE Не изолировали папку (не должен выхожить за пределы)
-./hot-coffee --dir ./..
+./frappuccino --dir ./..
 6. DONE не захендлили id (dont allow any / (dont at the start an the end)) /milk/
 at POST all3
 

@@ -1,17 +1,18 @@
 package main
 
 import (
-	"hot-coffee/cmd/cli"
-	config "hot-coffee/internal/configs"
-	"hot-coffee/internal/dal"
-	"hot-coffee/internal/handler"
-	"hot-coffee/internal/router"
-	"hot-coffee/internal/service"
-	"hot-coffee/internal/storage"
 	"log"
 	"log/slog"
 	"net/http"
 	"os"
+
+	"frappuccino/cmd/cli"
+	config "frappuccino/internal/configs"
+	"frappuccino/internal/dal"
+	"frappuccino/internal/handler"
+	"frappuccino/internal/router"
+	"frappuccino/internal/service"
+	"frappuccino/internal/storage"
 )
 
 func main() {

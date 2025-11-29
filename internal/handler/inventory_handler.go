@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 
-	"hot-coffee/internal/service"
-	"hot-coffee/models"
+	"frappuccino/internal/service"
+	"frappuccino/models"
 )
 
 func NewInventory(inventSvc service.InventoryService, logger *slog.Logger) *InventoryHandler {

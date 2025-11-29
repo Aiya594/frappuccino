@@ -3,9 +3,10 @@ package dal
 import (
 	"database/sql"
 	"fmt"
-	"hot-coffee/models"
 	"sync"
 	"time"
+
+	"frappuccino/models"
 )
 
 type ReportDalImpl struct {
@@ -114,5 +115,4 @@ ORDER BY total_ordered DESC;
 		pop_items = append(pop_items, item)
 	}
 	return pop_items, nil
-
 }

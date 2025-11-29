@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 
-	"hot-coffee/internal/service"
-	"hot-coffee/models"
+	"frappuccino/internal/service"
+	"frappuccino/models"
 )
 
 func NewMenu(menuSvc service.MenuService, logger *slog.Logger) *MenuHandler {
