@@ -63,25 +63,26 @@ func (d *InventoryDalImpl) PostInventoryItem(newItem models.InventoryItem) error
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	// tx, err := d.db.Begin()
-	// if err != nil {
-	// 	return fmt.Errorf("couldn't post item:%w", err)
-	// }
-	// defer tx.Rollback()
+	tx, err := d.db.Begin()
+	if err != nil {
+		return fmt.Errorf("couldn't post item:%w", err)
+	}
 
 	query := `INSERT INTO inventory(ingr_id,name,quantity,unit) VALUES($1,$2,$3,$4)`
-	_, err := d.db.Exec(query, newItem.IngredientID, newItem.Name, newItem.Quantity, newItem.Unit)
+	_, err = tx.Exec(query, newItem.IngredientID, newItem.Name, newItem.Quantity, newItem.Unit)
 	if err != nil {
+		tx.Rollback()
 		return fmt.Errorf("couldn't insert:%w", err)
 	}
 
-	_, err = d.db.Exec(`INSERT INTO inventory_transaction(ingr_id, quantity_changed) VALUES ($1,$2,$3)`,
+	_, err = tx.Exec(`INSERT INTO inventory_transaction(ingr_id, quantity_changed) VALUES ($1,$2)`,
 		newItem.IngredientID, newItem.Quantity)
 	if err != nil {
+		tx.Rollback()
 		return fmt.Errorf("couldn't insert details in inventory_transaction:%w", err)
 	}
 
-	return nil
+	return tx.Commit()
 }
 
 func (d *InventoryDalImpl) GetInventoryItem(id string) (models.InventoryItem, error) {
@@ -106,7 +107,7 @@ func (d *InventoryDalImpl) GetInventoryItem(id string) (models.InventoryItem, er
 			return item, err
 		}
 	} else {
-		return item, fmt.Errorf("inventory item wasn't found in inventory.json: %w", ErrIngredientNotFound)
+		return item, fmt.Errorf("inventory item wasn't found in data: %w", ErrItemNotFound)
 	}
 
 	return item, nil
@@ -121,7 +122,6 @@ func (d *InventoryDalImpl) UpdateInventory(item models.InventoryItem) error {
 	if err != nil {
 		return fmt.Errorf("could'nt update inventory item:%w", err)
 	}
-	// defer tx.Rollback()
 
 	var oldItemQuantity float64
 	err = tx.QueryRow(`SELECT quantity FROM inventory WHERE ingr_id=$1`, item.IngredientID).Scan(&oldItemQuantity)
@@ -158,7 +158,6 @@ func (d *InventoryDalImpl) DeleteInventoryItem(id string) error {
 	if err != nil {
 		return err
 	}
-	// defer tx.Rollback()
 
 	// first check if this ingredient is used in any menu items
 	var count int

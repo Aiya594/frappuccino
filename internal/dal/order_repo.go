@@ -2,10 +2,13 @@ package dal
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"hot-coffee/models"
 	"sync"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 type OrderDalImpl struct {
@@ -101,24 +104,24 @@ func (d *OrderDalImpl) PostOrder(order models.Order) error {
 	for _, item := range order.Items {
 		price, err := d.getPriceFromMenu(item)
 		if err != nil {
+			tx.Rollback()
 			return fmt.Errorf("couldn't get the price for menu item:%w", err)
 		}
 		_, err = tx.Exec(`INSERT INTO order_items(order_id, item_id, quantity,price) 
 		VALUES($1,$2,$3,$4)`, order.ID, item.ProductID, item.Quantity, price*float64(item.Quantity))
 		if err != nil {
+			var pqErr *pq.Error
+			if errors.As(err, &pqErr) {
+				if pqErr.Code == "23505" {
+					// duplicate key (unique constraint violation)
+					tx.Rollback()
+					return fmt.Errorf("couldn't insert order item details for order_id=%s, item_id=%s :%w", order.ID, item.ProductID, ErrDuplicate)
+				}
+			}
 			tx.Rollback()
 			return fmt.Errorf("couldn't insert order item details, item_id=%s :%w", item.ProductID, err)
 		}
 	}
-
-	// var orderExists bool
-	// err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM orders WHERE order_id = $1)`, order.ID).Scan(&orderExists)
-	// if err != nil {
-	// 	return fmt.Errorf("error checking if order exists: %w", err)
-	// }
-	// if !orderExists {
-	// 	return fmt.Errorf("order_id %s does not exist in orders table", order.ID)
-	// }
 
 	tm := time.Now()
 	_, err = tx.Exec(`INSERT INTO order_status_history(order_id, status, updated_at)
@@ -136,9 +139,21 @@ func (d *OrderDalImpl) GetOrder(id string) (models.Order, error) {
 	defer d.mu.Unlock()
 	order := &models.Order{}
 
-	rw := d.db.QueryRow(`SELECT order_id, customer_name, status, created_at FROM orders WHERE order_id=$1`, id)
-	if err := rw.Scan(&order.ID, &order.CustomerName, &order.Status, &order.CreatedAt); err != nil {
-		return *order, fmt.Errorf("couldn't scan order:%w", err)
+	rw, err := d.db.Query(`SELECT order_id, customer_name, status, created_at FROM orders WHERE order_id=$1`, id)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return *order, fmt.Errorf("no data:%w", err)
+		}
+		return *order, err
+	}
+	defer rw.Close()
+
+	if rw.Next() {
+		if err := rw.Scan(&order.ID, &order.CustomerName, &order.Status, &order.CreatedAt); err != nil {
+			return *order, fmt.Errorf("couldn't scan order:%w", err)
+		}
+	} else {
+		return *order, fmt.Errorf("order with id=%s was not foundin data:%w", id, ErrOrderNotFound)
 	}
 
 	rows, err := d.db.Query(`SELECT item_id, quantity FROM order_items WHERE order_id=$1`, order.ID)
@@ -212,6 +227,15 @@ func (d *OrderDalImpl) updateOrder(tx *sql.Tx, order models.Order) error {
 			VALUES($1,$2,$3,$4)`,
 			order.ID, item.ProductID, item.Quantity, price*float64(item.Quantity))
 		if err != nil {
+			// needed to cattch error when trying to insert duplicate data
+			var pqErr *pq.Error
+			if errors.As(err, &pqErr) {
+				if pqErr.Code == "23505" {
+					// duplicate key (unique constraint violation)
+					tx.Rollback()
+					return fmt.Errorf("couldn't insert order item details for order_id=%s, item_id=%s :%w", order.ID, item.ProductID, ErrDuplicate)
+				}
+			}
 			tx.Rollback()
 			return fmt.Errorf("couldn't insert order item details for order_id=%s, item_id=%s :%w", order.ID, item.ProductID, err)
 		}
@@ -246,11 +270,6 @@ func (d *OrderDalImpl) CloseOrder(id string) error {
 		tx.Rollback()
 		return fmt.Errorf("coudln't update order status:%w", err)
 	}
-
-	// _, err = tx.Exec(`DELETE FROM order_status_history WHERE order_id=$1`, id)
-	// if err != nil {
-	// 	return fmt.Errorf("coudln't close order with id=%s:%w", id, err)
-	// }
 
 	var orderExists bool
 	err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM orders WHERE order_id = $1)`, id).Scan(&orderExists)

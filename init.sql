@@ -40,7 +40,7 @@ create table menu_item_ingredients(
 create table price_history(
     id serial primary key , --automatically creates id 
     item_id varchar not null ,
-    old_price numeric not null check(old_price>0),
+    old_price numeric not null check(old_price>=0),
     new_price numeric not null check(new_price>0),
     updated_at TIMESTAMP not null default current_timestamp,
     foreign key (item_id) references menu_items (item_id) on delete cascade
@@ -146,6 +146,18 @@ insert into menu_items(item_id, name, price, description) values
 ('m09','Strawberry Milkshake', 1900,'Sweet strawberry drink'),
 ('m10','Orange Fresh', 1500,'Fresh squeezed orange juice');
 
+-- PRICE HISTORY (several months)
+INSERT INTO price_history (item_id, old_price, new_price) VALUES
+('m01', 0, 800),
+('m02', 0, 1300),
+('m03', 0, 1400),
+('m04', 0, 1600),
+('m05', 0, 900),
+('m06', 0, 1700),
+('m07', 0, 1100),
+('m08', 0, 1800),
+('m09', 0, 1900),
+('m10', 0, 1500);
 
 -- MENU INGREDIENT MAPPING
 insert into menu_item_ingredients(ingr_id, item_id, quantity) values
@@ -168,13 +180,8 @@ insert into menu_item_ingredients(ingr_id, item_id, quantity) values
 ('ing02','m09',200),
 ('ing15','m10',300);
 
--- PRICE HISTORY (several months)
-insert into price_history(item_id, old_price, new_price) values
-('m02',1200,1300),
-('m04',1500,1600),
-('m08',1700,1800),
-('m06',1600,1700),
-('m09',1800,1900);
+
+
 
 
 -- ORDERS (30+ orders)

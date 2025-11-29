@@ -253,7 +253,6 @@ func (s *OrderServiceImpl) UpdateOrder(id string, neworder models.Order) (models
 		}
 	}
 
-	// search in json
 	orders, err := s.orderDal.GetOrders()
 	if err != nil {
 		return neworder, err
@@ -426,5 +425,12 @@ func (s *OrderServiceImpl) DeleteOrder(id string) error {
 }
 
 func (s *OrderServiceImpl) CloseOrder(id string) error {
+	order, err := s.GetOrder(id)
+	if err != nil {
+		return fmt.Errorf("couldn't get order:%w", err)
+	}
+	if order.Status == "closed" {
+		return fmt.Errorf("couldn't close order:%w", ErrAlreadyClosed)
+	}
 	return s.orderDal.CloseOrder(id)
 }

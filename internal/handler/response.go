@@ -3,10 +3,9 @@ package handler
 import (
 	"encoding/json"
 	"errors"
-	"net/http"
-
 	"hot-coffee/internal/dal"
 	"hot-coffee/internal/service"
+	"net/http"
 )
 
 func writeJSON(w http.ResponseWriter, statusCode int, v interface{}) {
@@ -46,7 +45,7 @@ func getCode(err error) int {
 		errors.Is(err, service.ErrEmptyOrder) ||
 		errors.Is(err, dal.ErrOrderNotFound) ||
 		errors.Is(err, dal.ErrMenuItemNotFound) ||
-		errors.Is(err, dal.ErrIngredientNotFound) {
+		errors.Is(err, dal.ErrItemNotFound) {
 		return http.StatusNotFound
 	}
 

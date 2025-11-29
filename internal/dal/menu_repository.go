@@ -2,10 +2,13 @@ package dal
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"hot-coffee/models"
 	"sync"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 type MenuDalImpl struct {
@@ -93,7 +96,6 @@ func (m *MenuDalImpl) PostMenuItem(item models.MenuItem) error {
 	if err != nil {
 		return fmt.Errorf("couldn't post item:%w", err)
 	}
-	// defer tx.Rollback()
 
 	query := `INSERT INTO menu_items (item_id, name, price, description, created_at)
 	VALUES($1,$2,$3,$4,$5) `
@@ -110,9 +112,25 @@ func (m *MenuDalImpl) PostMenuItem(item models.MenuItem) error {
 	for _, ingr := range item.Ingredients {
 		_, err = tx.Exec(qr, ingr.IngredientID, item.ID, ingr.Quantity)
 		if err != nil {
+			var pqErr *pq.Error
+			if errors.As(err, &pqErr) {
+				if pqErr.Code == "23505" {
+					// duplicate key (unique constraint violation)
+					tx.Rollback()
+					return fmt.Errorf("couldn't insert menu item details:%w", ErrDuplicate)
+				}
+			}
 			tx.Rollback()
 			return fmt.Errorf("couldn't insert, probably ingredient with id=%s does not exist:%w", ingr.IngredientID, err)
 		}
+	}
+
+	old_price := 0
+	_, err = tx.Exec(`INSERT INTO price_history(item_id,old_price,new_price) VALUES ($1,$2,$3)`, item.ID, old_price, item.Price)
+	if err != nil {
+
+		tx.Rollback()
+		return fmt.Errorf("couldn't insert detail into price_history:%w", err)
 	}
 
 	return tx.Commit()
@@ -157,7 +175,7 @@ func (m *MenuDalImpl) GetMenuItem(id string) (models.MenuItem, error) {
 			item.Ingredients = append(item.Ingredients, *ingr)
 		}
 	} else {
-		return *item, fmt.Errorf("menu item wasn't found in inventory.json: %w", ErrIngredientNotFound)
+		return *item, fmt.Errorf("menu item wasn't found in data: %w", ErrItemNotFound)
 	}
 
 	return *item, nil
@@ -172,50 +190,34 @@ func (m *MenuDalImpl) UpdateMenuItem(newItem models.MenuItem) error {
 		return fmt.Errorf("could'nt update menu item:%w", err)
 	}
 
-	query := `UPDATE menu_items SET name=$1, price=$2, description=$3 WHERE item_id=$4`
-
-	// first updatign existing
-	_, err = tx.Exec(query, newItem.Name, newItem.Price, newItem.Description, newItem.ID)
-
+	// oldItem := &models.MenuItem{}
+	var oldPrice float64
+	err = tx.QueryRow(`SELECT price FROM menu_items WHERE item_id=$1`, newItem.ID).Scan(&oldPrice)
 	if err != nil {
-		tx.Rollback()
-		return err
-	}
-
-	// rw, err := tx.Query(`SELECT price FROM menu_items WHERE item_id=$1`, newItem.ID)
-	// log.Print("got menu item to compare prices")
-	// if err != nil {
-	// 	return fmt.Errorf("couldn't get old item fields to compare with new ones:%w", err)
-	// }
-
-	// getting info about old item
-	oldItem := &models.MenuItem{}
-	rw := tx.QueryRow(`SELECT price FROM menu_items WHERE item_id=$1`, newItem.ID)
-	if err = rw.Scan(&oldItem.Price); err != nil {
 		tx.Rollback()
 		return fmt.Errorf("couldn't scan price of item:%w", err)
 	}
 
-	oldPrice := oldItem.Price
+	// oldPrice := oldItem.Price
 	if newItem.Price != oldPrice {
-		_, err := tx.Exec(`DELETE FROM price_history WHERE item_id=$1`, newItem.ID)
-		if err != nil {
-			tx.Rollback()
-			return fmt.Errorf("couldn't delete price history to update it:%w", err)
-		}
-		tm := time.Now()
-		_, err = tx.Exec(`INSERT INTO price_history(item_id, old_price, new_price, updated_at) VALUES($1,$2,$3,$4)`,
-			newItem.ID, oldPrice, newItem.Price, tm)
-
+		_, err = tx.Exec(`UPDATE price_history SET old_price=$1, new_price=$2 WHERE item_id=$3`, oldPrice, newItem.Price, newItem.ID)
 		if err != nil {
 			tx.Rollback()
 			return fmt.Errorf("couldn't update price_history:%w", err)
 		}
 	}
 
+	query := `UPDATE menu_items SET name=$1, price=$2, description=$3 WHERE item_id=$4`
+
+	// first updatign existing
+	_, err = tx.Exec(query, newItem.Name, newItem.Price, newItem.Description, newItem.ID)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+
 	// deleting ingridients
 	_, err = tx.Exec(`DELETE FROM menu_item_ingredients WHERE item_id=$1`, newItem.ID)
-
 	if err != nil {
 		tx.Rollback()
 		return err
@@ -226,6 +228,14 @@ func (m *MenuDalImpl) UpdateMenuItem(newItem models.MenuItem) error {
 	for _, ingr := range newItem.Ingredients {
 		_, err = tx.Exec(qr, newItem.ID, ingr.IngredientID, ingr.Quantity)
 		if err != nil {
+			var pqErr *pq.Error
+			if errors.As(err, &pqErr) {
+				if pqErr.Code == "23505" {
+					// duplicate key (unique constraint violation)
+					tx.Rollback()
+					return fmt.Errorf("couldn't insert menu item details:%w", ErrDuplicate)
+				}
+			}
 			tx.Rollback()
 			return fmt.Errorf("couldn't insert, probably ingredient with id=%s does not exist:%w", ingr.IngredientID, err)
 		}
@@ -239,9 +249,23 @@ func (m *MenuDalImpl) DeleteMenuItem(id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	query := `DELETE FROM menu_items WHERE item_id=$1`
+	tx, err := m.db.Begin()
+	if err != nil {
+		return fmt.Errorf("couldn't delete menu_item with id=%s:%w", id, err)
+	}
+	var count int
+	err = tx.QueryRow(`SELECT COUNT(*) FROM order_items WHERE item_id=$1`, id).Scan(&count)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
 
-	_, err := m.db.Exec(query, id)
+	if count > 0 {
+		tx.Rollback()
+		return fmt.Errorf("couldn't delete:%w", ErrItemInUse)
+	}
+
+	_, err = tx.Exec(`DELETE FROM menu_items WHERE item_id=$1`, id)
 	if err != nil {
 		return fmt.Errorf("couldn't delete menu_item with id=%s:%w", id, err)
 	}

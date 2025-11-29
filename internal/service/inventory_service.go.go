@@ -151,7 +151,6 @@ func (s *InventoryServiceImpl) UpdateInventoryItem(id string, newItem models.Inv
 		return newItem, fmt.Errorf("item quantity must be set between 0 and 1000000:%w", ErrItemFields)
 	}
 
-	// search in json
 	items, err := s.inventDal.GetInventory()
 	if err != nil {
 		return newItem, err
@@ -169,7 +168,7 @@ func (s *InventoryServiceImpl) UpdateInventoryItem(id string, newItem models.Inv
 	}
 
 	if !found {
-		return newItem, fmt.Errorf("couldn't update ingredient with id %s: %w", newItem.IngredientID, dal.ErrIngredientNotFound)
+		return newItem, fmt.Errorf("couldn't update ingredient with id %s: %w", newItem.IngredientID, dal.ErrItemNotFound)
 	}
 
 	// write updated
