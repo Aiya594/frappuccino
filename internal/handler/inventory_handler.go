@@ -2,12 +2,13 @@ package handler
 
 import (
 	"encoding/json"
-	"frappuccino/internal/service"
-	"frappuccino/models"
 	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
+
+	"frappuccino/internal/service"
+	"frappuccino/models"
 )
 
 func NewInventory(inventSvc service.InventoryService, logger *slog.Logger) *InventoryHandler {

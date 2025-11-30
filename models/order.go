@@ -37,10 +37,10 @@ type ProcessedOrder struct {
 }
 
 type InventoryUpdate struct {
-	IngredientID  string  `json:"ingredient_id"`
-	Name          string  `json:"name"`
-	QuantityUsed  float64 `json:"quantity_used"`
-	Remaining     float64 `json:"remaining"`
+	IngredientID string  `json:"ingredient_id"`
+	Name         string  `json:"name"`
+	QuantityUsed float64 `json:"quantity_used"`
+	Remaining    float64 `json:"remaining"`
 }
 
 type BatchSummary struct {

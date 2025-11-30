@@ -3,11 +3,12 @@ package dal
 import (
 	"database/sql"
 	"fmt"
-	"frappuccino/models"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"frappuccino/models"
 )
 
 type ReportDalImpl struct {

@@ -468,10 +468,10 @@ func (d *OrderDalImpl) BatchProcessOrders(orders []models.BatchOrderRequest, men
 		}
 
 		result.Summary.InventoryUpdates = append(result.Summary.InventoryUpdates, models.InventoryUpdate{
-			IngredientID:  ingrID,
-			Name:          ingrName,
-			QuantityUsed:  used,
-			Remaining:     newQuantity,
+			IngredientID: ingrID,
+			Name:         ingrName,
+			QuantityUsed: used,
+			Remaining:    newQuantity,
 		})
 	}
 

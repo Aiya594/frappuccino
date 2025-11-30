@@ -3,10 +3,11 @@ package service
 import (
 	"errors"
 	"fmt"
-	"frappuccino/internal/dal"
-	"frappuccino/models"
 	"strings"
 	"time"
+
+	"frappuccino/internal/dal"
+	"frappuccino/models"
 )
 
 type IReportSvc interface {
@@ -120,7 +121,7 @@ func (s *ReportSvcImpl) Search(query, filter string, minPrice, maxPrice *float64
 
 func (s *ReportSvcImpl) GetOrderedItemsByPeriod(period, month, year string) (*models.PeriodResult, error) {
 	period = strings.TrimSpace(strings.ToLower(period))
-	
+
 	if period != "day" && period != "month" {
 		return nil, fmt.Errorf("invalid period: must be 'day' or 'month': %w", ErrInvalidInput)
 	}

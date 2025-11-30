@@ -202,7 +202,7 @@ func noEscapes(s string) error {
 
 func (s *InventoryServiceImpl) GetLeftOvers(sortBy string, page, pageSize int) (*models.LeftOversResult, error) {
 	sortBy = strings.TrimSpace(strings.ToLower(sortBy))
-	
+
 	if sortBy != "" && sortBy != "price" && sortBy != "quantity" {
 		return nil, fmt.Errorf("invalid sortBy: must be 'price' or 'quantity': %w", ErrInvalidInput)
 	}

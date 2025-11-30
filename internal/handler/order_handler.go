@@ -160,9 +160,9 @@ func (h *OrderHandler) BatchProcessOrders(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	h.logger.Info("batch orders processed", "operation", "batchProcessOrders", 
-		"total", result.Summary.TotalOrders, 
-		"accepted", result.Summary.Accepted, 
+	h.logger.Info("batch orders processed", "operation", "batchProcessOrders",
+		"total", result.Summary.TotalOrders,
+		"accepted", result.Summary.Accepted,
 		"rejected", result.Summary.Rejected)
 	writeJSON(w, http.StatusOK, result)
 }
