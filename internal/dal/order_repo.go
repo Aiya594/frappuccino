@@ -306,3 +306,179 @@ func (d *OrderDalImpl) getPriceFromMenu(orderItem models.OrderItem) (float64, er
 	price = menuItems[orderItem.ProductID]
 	return price, nil
 }
+
+func (d *OrderDalImpl) BatchProcessOrders(orders []models.BatchOrderRequest, menuItems []models.MenuItem, inventory []models.InventoryItem) (*models.BatchProcessResult, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	tx, err := d.db.Begin()
+	if err != nil {
+		return nil, fmt.Errorf("couldn't begin transaction: %w", err)
+	}
+
+	result := &models.BatchProcessResult{
+		ProcessedOrders: []models.ProcessedOrder{},
+		Summary: models.BatchSummary{
+			TotalOrders:      len(orders),
+			Accepted:         0,
+			Rejected:         0,
+			TotalRevenue:     0,
+			InventoryUpdates: []models.InventoryUpdate{},
+		},
+	}
+
+	// Track total inventory usage across all orders
+	totalInventoryNeeds := make(map[string]float64)
+
+	// Create menu and inventory maps for quick lookup
+	menuMap := make(map[string]models.MenuItem)
+	for _, item := range menuItems {
+		menuMap[item.ID] = item
+	}
+
+	inventoryMap := make(map[string]float64)
+	for _, item := range inventory {
+		inventoryMap[item.IngredientID] = item.Quantity
+	}
+
+	// Process each order
+	for _, orderReq := range orders {
+		processedOrder := models.ProcessedOrder{
+			CustomerName: orderReq.CustomerName,
+			Status:       "accepted",
+		}
+
+		// Calculate ingredient needs for this order
+		orderNeeds := make(map[string]float64)
+		orderTotal := 0.0
+
+		validOrder := true
+		for _, item := range orderReq.Items {
+			menuItem, exists := menuMap[item.MenuItemID]
+			if !exists {
+				processedOrder.Status = "rejected"
+				processedOrder.Reason = "menu_item_not_found"
+				validOrder = false
+				break
+			}
+
+			orderTotal += menuItem.Price * float64(item.Quantity)
+
+			// Calculate ingredient needs
+			for _, ingr := range menuItem.Ingredients {
+				needed := ingr.Quantity * float64(item.Quantity)
+				orderNeeds[ingr.IngredientID] += needed
+			}
+		}
+
+		if !validOrder {
+			result.ProcessedOrders = append(result.ProcessedOrders, processedOrder)
+			result.Summary.Rejected++
+			continue
+		}
+
+		// Check if we have enough inventory (considering all previous orders in this batch)
+		hasEnoughInventory := true
+		for ingrID, needed := range orderNeeds {
+			available := inventoryMap[ingrID]
+			totalNeeded := totalInventoryNeeds[ingrID] + needed
+
+			if totalNeeded > available {
+				processedOrder.Status = "rejected"
+				processedOrder.Reason = "insufficient_inventory"
+				hasEnoughInventory = false
+				break
+			}
+		}
+
+		if !hasEnoughInventory {
+			result.ProcessedOrders = append(result.ProcessedOrders, processedOrder)
+			result.Summary.Rejected++
+			continue
+		}
+
+		// Reserve inventory for this order
+		for ingrID, needed := range orderNeeds {
+			totalInventoryNeeds[ingrID] += needed
+		}
+
+		// Generate order ID
+		orderID := fmt.Sprintf("batch_order_%d", time.Now().UnixNano())
+
+		// Insert order into database
+		createdAt := time.Now().Format(time.RFC3339)
+		_, err = tx.Exec(`INSERT INTO orders(order_id, status, customer_name, created_at, total_price) VALUES ($1, $2, $3, $4, $5)`,
+			orderID, "open", orderReq.CustomerName, createdAt, orderTotal)
+		if err != nil {
+			tx.Rollback()
+			return nil, fmt.Errorf("couldn't insert order: %w", err)
+		}
+
+		// Insert order items
+		for _, item := range orderReq.Items {
+			menuItem := menuMap[item.MenuItemID]
+			price := menuItem.Price * float64(item.Quantity)
+
+			_, err = tx.Exec(`INSERT INTO order_items(order_id, item_id, quantity, price) VALUES ($1, $2, $3, $4)`,
+				orderID, item.MenuItemID, item.Quantity, price)
+			if err != nil {
+				tx.Rollback()
+				return nil, fmt.Errorf("couldn't insert order items: %w", err)
+			}
+		}
+
+		// Insert order status history
+		_, err = tx.Exec(`INSERT INTO order_status_history(order_id, status, updated_at) VALUES ($1, $2, $3)`,
+			orderID, "open", time.Now())
+		if err != nil {
+			tx.Rollback()
+			return nil, fmt.Errorf("couldn't insert order status history: %w", err)
+		}
+
+		processedOrder.OrderID = orderID
+		processedOrder.Total = orderTotal
+		result.ProcessedOrders = append(result.ProcessedOrders, processedOrder)
+		result.Summary.Accepted++
+		result.Summary.TotalRevenue += orderTotal
+	}
+
+	// Update inventory in database
+	for ingrID, used := range totalInventoryNeeds {
+		newQuantity := inventoryMap[ingrID] - used
+
+		_, err = tx.Exec(`UPDATE inventory SET quantity = $1 WHERE ingr_id = $2`, newQuantity, ingrID)
+		if err != nil {
+			tx.Rollback()
+			return nil, fmt.Errorf("couldn't update inventory: %w", err)
+		}
+
+		_, err = tx.Exec(`UPDATE inventory_transaction SET quantity_changed = $1 WHERE ingr_id = $2`, used, ingrID)
+		if err != nil {
+			tx.Rollback()
+			return nil, fmt.Errorf("couldn't update inventory transaction: %w", err)
+		}
+
+		// Find ingredient name
+		var ingrName string
+		for _, item := range inventory {
+			if item.IngredientID == ingrID {
+				ingrName = item.Name
+				break
+			}
+		}
+
+		result.Summary.InventoryUpdates = append(result.Summary.InventoryUpdates, models.InventoryUpdate{
+			IngredientID:  ingrID,
+			Name:          ingrName,
+			QuantityUsed:  used,
+			Remaining:     newQuantity,
+		})
+	}
+
+	err = tx.Commit()
+	if err != nil {
+		return nil, fmt.Errorf("couldn't commit transaction: %w", err)
+	}
+
+	return result, nil
+}

@@ -134,3 +134,35 @@ func (h *OrderHandler) CloseOrder(w http.ResponseWriter, r *http.Request) {
 	h.logger.Info("order closed", "operation", "closeOrder")
 	w.WriteHeader(http.StatusOK)
 }
+
+func (h *OrderHandler) BatchProcessOrders(w http.ResponseWriter, r *http.Request) {
+	bytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		h.logger.Error("couldn't read body of request", "operation", "batchProcessOrders", "error", err)
+		errorResponse := models.Error{Message: "couldn't read body of request: " + err.Error()}
+		writeJSON(w, getCode(err), errorResponse)
+		return
+	}
+
+	var batchReq models.BatchOrdersRequest
+	if err = json.Unmarshal(bytes, &batchReq); err != nil {
+		h.logger.Error("couldn't unmarshal input", "operation", "batchProcessOrders", "error", err)
+		errorResponse := models.Error{Message: "couldn't unmarshal input: " + err.Error()}
+		writeJSON(w, getCode(err), errorResponse)
+		return
+	}
+
+	result, err := h.orderSvc.BatchProcessOrders(batchReq)
+	if err != nil {
+		h.logger.Error("couldn't process batch orders", "operation", "batchProcessOrders", "error", err)
+		errorResponse := models.Error{Message: err.Error()}
+		writeJSON(w, getCode(err), errorResponse)
+		return
+	}
+
+	h.logger.Info("batch orders processed", "operation", "batchProcessOrders", 
+		"total", result.Summary.TotalOrders, 
+		"accepted", result.Summary.Accepted, 
+		"rejected", result.Summary.Rejected)
+	writeJSON(w, http.StatusOK, result)
+}

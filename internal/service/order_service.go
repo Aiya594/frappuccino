@@ -3,12 +3,11 @@ package service
 import (
 	"errors"
 	"fmt"
+	"frappuccino/internal/dal"
+	"frappuccino/models"
 	"strconv"
 	"strings"
 	"time"
-
-	"frappuccino/internal/dal"
-	"frappuccino/models"
 )
 
 var (
@@ -28,6 +27,7 @@ type OrderService interface {
 	UpdateOrder(id string, order models.Order) (models.Order, error)
 	DeleteOrder(id string) error
 	CloseOrder(id string) error
+	BatchProcessOrders(batchReq models.BatchOrdersRequest) (*models.BatchProcessResult, error)
 }
 
 type OrderServiceImpl struct {
@@ -415,4 +415,55 @@ func (s *OrderServiceImpl) CloseOrder(id string) error {
 		return fmt.Errorf("couldn't close order:%w", ErrAlreadyClosed)
 	}
 	return s.orderDal.CloseOrder(id)
+}
+
+func (s *OrderServiceImpl) BatchProcessOrders(batchReq models.BatchOrdersRequest) (*models.BatchProcessResult, error) {
+	if len(batchReq.Orders) == 0 {
+		return nil, fmt.Errorf("no orders to process: %w", ErrEmptyOrder)
+	}
+
+	if len(batchReq.Orders) > 100 {
+		return nil, fmt.Errorf("cannot process more than 100 orders at once: %w", ErrInvalidInput)
+	}
+
+	// Validate each order
+	for i, order := range batchReq.Orders {
+		order.CustomerName = strings.TrimSpace(order.CustomerName)
+		if order.CustomerName == "" {
+			return nil, fmt.Errorf("order %d has empty customer name: %w", i, ErrEmptyField)
+		}
+
+		if len(order.CustomerName) > 256 {
+			return nil, fmt.Errorf("order %d customer name too long: %w", i, ErrInvalidInput)
+		}
+
+		if len(order.Items) == 0 || len(order.Items) > 200 {
+			return nil, fmt.Errorf("order %d has invalid number of items: %w", i, ErrInvalidInput)
+		}
+
+		for j, item := range order.Items {
+			item.MenuItemID = strings.TrimSpace(item.MenuItemID)
+			if item.MenuItemID == "" {
+				return nil, fmt.Errorf("order %d item %d has empty menu_item_id: %w", i, j, ErrEmptyField)
+			}
+
+			if item.Quantity < 1 || item.Quantity >= 100 {
+				return nil, fmt.Errorf("order %d item %d has invalid quantity: %w", i, j, ErrNegativeOrder)
+			}
+		}
+	}
+
+	// Get menu and inventory
+	menuItems, err := s.menu.GetMenu()
+	if err != nil {
+		return nil, fmt.Errorf("couldn't get menu: %w", err)
+	}
+
+	inventory, err := s.inventory.GetInventory()
+	if err != nil {
+		return nil, fmt.Errorf("couldn't get inventory: %w", err)
+	}
+
+	// Process orders in DAL (with transaction)
+	return s.orderDal.BatchProcessOrders(batchReq.Orders, menuItems, inventory)
 }

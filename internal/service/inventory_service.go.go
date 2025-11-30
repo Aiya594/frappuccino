@@ -23,6 +23,7 @@ type InventoryService interface {
 	UpdateInventoryItem(id string, newItem models.InventoryItem) (models.InventoryItem, error)
 	DeleteInventoryItem(id string) error
 	UpdateInventoryAll(items []models.InventoryItem) error
+	GetLeftOvers(sortBy string, page, pageSize int) (*models.LeftOversResult, error)
 }
 
 type InventoryServiceImpl struct {
@@ -197,4 +198,22 @@ func noEscapes(s string) error {
 		}
 	}
 	return nil
+}
+
+func (s *InventoryServiceImpl) GetLeftOvers(sortBy string, page, pageSize int) (*models.LeftOversResult, error) {
+	sortBy = strings.TrimSpace(strings.ToLower(sortBy))
+	
+	if sortBy != "" && sortBy != "price" && sortBy != "quantity" {
+		return nil, fmt.Errorf("invalid sortBy: must be 'price' or 'quantity': %w", ErrInvalidInput)
+	}
+
+	if page < 1 {
+		page = 1
+	}
+
+	if pageSize < 1 {
+		pageSize = 10
+	}
+
+	return s.inventDal.GetLeftOvers(sortBy, page, pageSize)
 }

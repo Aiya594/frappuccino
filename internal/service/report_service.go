@@ -3,17 +3,18 @@ package service
 import (
 	"errors"
 	"fmt"
-	"strings"
-	"time"
-
 	"frappuccino/internal/dal"
 	"frappuccino/models"
+	"strings"
+	"time"
 )
 
 type IReportSvc interface {
 	ListOrderedItems(start, end string) (map[string]float64, error)
 	GetTotalSales() (float64, error)
 	GetPopularItems() ([]models.PopItem, error)
+	Search(query, filter string, minPrice, maxPrice *float64) (*models.SearchResult, error)
+	GetOrderedItemsByPeriod(period, month, year string) (*models.PeriodResult, error)
 }
 
 type ReportSvcImpl struct {
@@ -72,70 +73,81 @@ func (s *ReportSvcImpl) GetPopularItems() ([]models.PopItem, error) {
 		return nil, err
 	}
 	return popItems[:5], nil
-
-	// orders, err := s.order.GetOrders()
-	// if err != nil {
-	// 	return popItems, err
-	// }
-
-	// // makes a list of (productID - Quan)
-	// for _, order := range orders {
-	// 	if order.Status == "closed" {
-	// 		for _, item := range order.Items {
-	// 			i := existsPop(popItems, item.ProductID)
-	// 			if i == -1 {
-	// 				popItems = append(popItems, models.PopItem{Name: item.ProductID, Quan: item.Quantity})
-	// 			} else {
-	// 				popItems[i].Quan += item.Quantity
-	// 			}
-	// 		}
-	// 	}
-	// }
-
-	// popItems = sortByValueDesc(popItems)
-
-	// menu, err := s.menu.GetMenu()
-	// if err != nil {
-	// 	return nil, err
-	// }
-
-	// // replace ID with name from Menu
-	// for k, item := range popItems {
-	// 	i := existsMenu(menu, item.Name) // check if in menu
-	// 	if i == -1 {
-	// 		return nil, fmt.Errorf("item with id %s found in order is not in menu: %w", item.Name, ErrItemNotFound)
-	// 	}
-
-	// 	popItems[k].Name = menu[i].Name
-	// }
-
-	// // get only first 5
-	// if len(popItems) > 5 {
-	// 	popItems = popItems[:5]
-	// }
-
-	// for i := range popItems {
-	// 	popItems[i].Place = i + 1
-	// }
-	// return popItems, nil
 }
 
-// func sortByValueDesc(pairs []models.PopItem) []models.PopItem {
-// 	sorted := make([]models.PopItem, len(pairs))
-// 	copy(sorted, pairs)
+func (s *ReportSvcImpl) Search(query, filter string, minPrice, maxPrice *float64) (*models.SearchResult, error) {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return nil, fmt.Errorf("search query cannot be empty: %w", ErrInvalidInput)
+	}
 
-// 	sort.Slice(sorted, func(i, j int) bool {
-// 		return sorted[i].Quan > sorted[j].Quan
-// 	})
+	filter = strings.TrimSpace(filter)
+	var filters []string
+	if filter == "" {
+		filters = []string{"all"}
+	} else {
+		filters = strings.Split(filter, ",")
+		for i := range filters {
+			filters[i] = strings.TrimSpace(filters[i])
+		}
+	}
 
-// 	return sorted
-// }
+	// Validate filters
+	validFilters := map[string]bool{"menu": true, "orders": true, "all": true}
+	for _, f := range filters {
+		if !validFilters[f] {
+			return nil, fmt.Errorf("invalid filter '%s': must be 'menu', 'orders', or 'all': %w", f, ErrInvalidInput)
+		}
+	}
 
-// func existsPop(popItems []models.PopItem, id string) int {
-// 	for i, item := range popItems {
-// 		if item.Name == id {
-// 			return i
-// 		}
-// 	}
-// 	return -1
-// }
+	// Validate price range
+	if minPrice != nil && maxPrice != nil {
+		if *minPrice > *maxPrice {
+			return nil, fmt.Errorf("minPrice cannot be greater than maxPrice: %w", ErrInvalidInput)
+		}
+	}
+
+	if minPrice != nil && *minPrice < 0 {
+		return nil, fmt.Errorf("minPrice cannot be negative: %w", ErrInvalidInput)
+	}
+
+	if maxPrice != nil && *maxPrice < 0 {
+		return nil, fmt.Errorf("maxPrice cannot be negative: %w", ErrInvalidInput)
+	}
+
+	return s.reportDal.Search(query, filters, minPrice, maxPrice)
+}
+
+func (s *ReportSvcImpl) GetOrderedItemsByPeriod(period, month, year string) (*models.PeriodResult, error) {
+	period = strings.TrimSpace(strings.ToLower(period))
+	
+	if period != "day" && period != "month" {
+		return nil, fmt.Errorf("invalid period: must be 'day' or 'month': %w", ErrInvalidInput)
+	}
+
+	if period == "day" {
+		month = strings.TrimSpace(strings.ToLower(month))
+		if month == "" {
+			return nil, fmt.Errorf("month parameter is required when period=day: %w", ErrInvalidInput)
+		}
+	}
+
+	orderedItems, err := s.reportDal.GetOrderedItemsByPeriod(period, month, year)
+	if err != nil {
+		return nil, err
+	}
+
+	result := &models.PeriodResult{
+		Period:       period,
+		OrderedItems: orderedItems,
+	}
+
+	if period == "day" {
+		result.Month = month
+	}
+	if year != "" {
+		result.Year = year
+	}
+
+	return result, nil
+}

@@ -2,12 +2,12 @@ package handler
 
 import (
 	"encoding/json"
+	"frappuccino/internal/service"
+	"frappuccino/models"
 	"io"
 	"log/slog"
 	"net/http"
-
-	"frappuccino/internal/service"
-	"frappuccino/models"
+	"strconv"
 )
 
 func NewInventory(inventSvc service.InventoryService, logger *slog.Logger) *InventoryHandler {
@@ -123,4 +123,46 @@ func (h *InventoryHandler) GetInventoryItem(w http.ResponseWriter, r *http.Reque
 
 	h.logger.Info("inventory item recieved", "operation", "getInventoryItem")
 	writeJSON(w, http.StatusOK, item)
+}
+
+func (h *InventoryHandler) GetLeftOvers(w http.ResponseWriter, r *http.Request) {
+	sortBy := r.URL.Query().Get("sortBy")
+	pageStr := r.URL.Query().Get("page")
+	pageSizeStr := r.URL.Query().Get("pageSize")
+
+	page := 1
+	pageSize := 10
+
+	if pageStr != "" {
+		val, err := strconv.Atoi(pageStr)
+		if err != nil {
+			h.logger.Error("invalid page parameter", "operation", "getLeftOvers", "error", err)
+			errorResponse := models.Error{Message: "invalid page: " + err.Error()}
+			writeJSON(w, http.StatusBadRequest, errorResponse)
+			return
+		}
+		page = val
+	}
+
+	if pageSizeStr != "" {
+		val, err := strconv.Atoi(pageSizeStr)
+		if err != nil {
+			h.logger.Error("invalid pageSize parameter", "operation", "getLeftOvers", "error", err)
+			errorResponse := models.Error{Message: "invalid pageSize: " + err.Error()}
+			writeJSON(w, http.StatusBadRequest, errorResponse)
+			return
+		}
+		pageSize = val
+	}
+
+	result, err := h.inventSvc.GetLeftOvers(sortBy, page, pageSize)
+	if err != nil {
+		h.logger.Error("failed to get leftovers", "operation", "getLeftOvers", "error", err)
+		errorResponse := models.Error{Message: err.Error()}
+		writeJSON(w, getCode(err), errorResponse)
+		return
+	}
+
+	h.logger.Info("leftovers retrieved", "operation", "getLeftOvers")
+	writeJSON(w, http.StatusOK, result)
 }
