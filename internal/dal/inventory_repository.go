@@ -23,6 +23,7 @@ type InventoryDal interface {
 	GetInventoryItem(id string) (models.InventoryItem, error)
 	UpdateInventory(item models.InventoryItem) error
 	DeleteInventoryItem(id string) error
+	GetLeftOvers(sortBy string, page, pageSize int) (*models.LeftOversResult, error)
 }
 
 func (d *InventoryDalImpl) GetInventory() ([]models.InventoryItem, error) {
@@ -181,4 +182,63 @@ func (d *InventoryDalImpl) DeleteInventoryItem(id string) error {
 	}
 
 	return tx.Commit()
+}
+
+func (d *InventoryDalImpl) GetLeftOvers(sortBy string, page, pageSize int) (*models.LeftOversResult, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	// Count total items
+	var totalItems int
+	err := d.db.QueryRow(`SELECT COUNT(*) FROM inventory`).Scan(&totalItems)
+	if err != nil {
+		return nil, fmt.Errorf("error counting inventory items: %w", err)
+	}
+
+	totalPages := (totalItems + pageSize - 1) / pageSize
+	offset := (page - 1) * pageSize
+
+	// Build query with sorting
+	query := `
+		SELECT i.name, i.quantity, mi.price
+		FROM inventory i
+		LEFT JOIN menu_item_ingredients mii ON i.ingr_id = mii.ingr_id
+		LEFT JOIN menu_items mi ON mii.item_id = mi.item_id`
+
+	if sortBy == "price" {
+		query += ` ORDER BY mi.price DESC`
+	} else if sortBy == "quantity" {
+		query += ` ORDER BY i.quantity DESC`
+	}
+
+	query += ` LIMIT $1 OFFSET $2`
+
+	rows, err := d.db.Query(query, pageSize, offset)
+	if err != nil {
+		return nil, fmt.Errorf("error querying leftovers: %w", err)
+	}
+	defer rows.Close()
+
+	var items []models.LeftOverItem
+	for rows.Next() {
+		var item models.LeftOverItem
+		var price sql.NullFloat64
+		if err := rows.Scan(&item.Name, &item.Quantity, &price); err != nil {
+			return nil, fmt.Errorf("error scanning leftover item: %w", err)
+		}
+		if price.Valid {
+			item.Price = price.Float64
+		}
+		items = append(items, item)
+	}
+
+	result := &models.LeftOversResult{
+		CurrentPage: page,
+		HasNextPage: page < totalPages,
+		PageSize:    pageSize,
+		TotalPages:  totalPages,
+		Data:        items,
+	}
+
+	return result, nil
 }

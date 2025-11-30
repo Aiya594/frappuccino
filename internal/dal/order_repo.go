@@ -29,6 +29,7 @@ type OrderDal interface {
 	UpdateOrders([]models.Order) error
 	DeleteOrder(id string) error
 	CloseOrder(id string) error
+	BatchProcessOrders(orders []models.BatchOrderRequest, menuItems []models.MenuItem, inventory []models.InventoryItem) (*models.BatchProcessResult, error)
 }
 
 func (d *OrderDalImpl) GetOrders() ([]models.Order, error) {
